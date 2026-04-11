@@ -62,7 +62,7 @@ Git lets you save your progress and go back in time if you break something.
 Python runs your app behind the scenes.
 
 - Go to: https://www.python.org/downloads/release/python-31313/
-- Scrool down and download the installer for macOs or windows
+- Scroll down and download the installer for macOs or windows
 
 #### Windows (read carefully ⚠️)
 
@@ -77,7 +77,9 @@ No worries—do this:
 1. Install Python normally  
 2. Open **PowerShell**
 3. Run:
-   setx PATH “$($env:PATH);C:\Users$env:USERNAME\AppData\Local\Programs\Python\Python311\Scripts;C:\Users$env:USERNAME\AppData\Local\Programs\Python\Python311"
+   ```powershell
+   setx PATH "$($env:PATH);C:\Users$env:USERNAME\AppData\Local\Programs\Python\Python311\Scripts;C:\Users$env:USERNAME\AppData\Local\Programs\Python\Python311"
+   ```
 
 4. Restart Antigravity
 
@@ -87,55 +89,79 @@ No worries—do this:
 
 Open terminal in Antigravity and run:
 
-   python –version
+```bash
+python --version
+```
 or try
-   python3 –version
+```bash
+python3 --version
+```
 
 You should see something like:
 
-   Python 3.13.13
+```text
+Python 3.13.13
+```
 
 ---
 
 ## Setup Instructions
 
 1. **Clone this project in Antigravity** 🪐  
-- Open your Antigravity terminal.
-- Make a new folder in your home directory and go into it:
-   `mkdir ~/projects`
-   `cd ~/projects`
-- Copy the clone command from the GitHub page and run it:
-   `git clone <paste-your-repo-url-here>`
-- Enter the cloned directory:
-   `cd <your-repo-name>`
-- Open this new folder as your workspace in Antigravity.
+   - Open your Antigravity terminal.
+   - Make a new folder in your home directory and go into it:
+     ```bash
+     mkdir ~/projects
+     cd ~/projects
+     ```
+   - Copy the clone command from the GitHub page and run it:
+     ```bash
+     git clone https://github.com/rahul-lp/ai-design-prototype-bootstrap.git
+     ```
+   - Enter the cloned directory:
+     ```bash
+     cd ai-design-prototype-bootstrap
+     ```
+   - Open this new folder as your workspace in Antigravity.
 
 2. **Create virtual environment** 🧪 
-Virtual environment is a safe space for python libraries you install, so it does not interfear with other software in you laptop. 
+   Virtual environment is a safe space for python libraries you install, so it does not interfere with other software in your laptop. 
 
-Run:
+   Run:
+   ```bash
    python -m venv venv
+   ```
 
 3. **Activate virtual environment** 🔌  
 
-For Mac/Linux:
+   For Mac/Linux:
+   ```bash
    source venv/bin/activate
+   ```
 
-For Windows:
+   For Windows:
+   ```bash
    venv\Scripts\activate
+   ```
 
 4. **Install requirements** 📦  
 
+   ```bash
    pip install -r requirements.txt
+   ```
 
 5. **Add OpenAI API key** 🧠  
-Copy the `.env.example` file to create a new `.env` file, and paste your key inside it:
+   Copy the `.env.example` file to create a new `.env` file, and paste your key inside it:
 
+   ```bash
    cp .env.example .env
+   ```
 
 6. **Run the prototype** ✨  
 
+   ```bash
    streamlit run app.py
+   ```
 
 ---
 
