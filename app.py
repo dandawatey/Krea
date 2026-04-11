@@ -2,21 +2,12 @@ import streamlit as st
 import os
 from dotenv import load_dotenv
 
-# Import helper functions
-from services.llm_helper import call_structured_json
-# Import schemas
-from schemas import RepoQuestionResponse, AppBootstrapperResponse
+# Import our backend pipelines
+from pipelines.repo_helper import run_repo_question
+from pipelines.app_builder import run_app_builder
 
 # Load environment variables (API keys)
 load_dotenv()
-
-def read_prompt(filename: str) -> str:
-    """Reads a prompt from the prompts directory."""
-    try:
-        with open(f"prompts/{filename}", "r") as f:
-            return f.read()
-    except FileNotFoundError:
-        return ""
 
 # Page Config
 st.set_page_config(page_title="AI Meta-App", layout="centered")
@@ -40,11 +31,8 @@ with tab1:
         else:
             with st.spinner("Analyzing repo..."):
                 try:
-                    instructions = read_prompt("1_repo_question.md")
-                    full_prompt = f"System Instructions:\n{instructions}\n\nStudent Question:\n{repo_question}"
-                    
-                    # Call structured JSON with the RepoQuestionResponse schema
-                    response: RepoQuestionResponse = call_structured_json(full_prompt, RepoQuestionResponse)
+                    # Run the entire repo-question backend pipeline
+                    response = run_repo_question(repo_question)
                     
                     st.success("Here's what I found:")
                     st.write("### Answer")
@@ -72,11 +60,8 @@ with tab2:
         else:
             with st.spinner("Crafting your setup prompt..."):
                 try:
-                    instructions = read_prompt("2_app_builder.md")
-                    full_prompt = f"System Instructions:\n{instructions}\n\nApp Idea:\n{app_idea}"
-                    
-                    # Call structured JSON with the AppBootstrapperResponse schema
-                    response: AppBootstrapperResponse = call_structured_json(full_prompt, AppBootstrapperResponse)
+                    # Run the entire app-builder backend pipeline
+                    response = run_app_builder(app_idea)
                     
                     st.success(response.encouragement)
                     st.write(f"### Proposed App Name: {response.app_name}")

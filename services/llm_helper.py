@@ -18,7 +18,7 @@ def fetch_client() -> AsyncOpenAI:
 
 def get_model() -> str:
     """Return the default model name for runtime agent calls."""
-    return os.environ.get("OPENAI_MODEL_NAME", "gpt-4o-mini")
+    return os.environ.get("OPENAI_MODEL_NAME", "gpt-5.4-mini")
 
 
 async def openai_with_tools(

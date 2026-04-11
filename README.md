@@ -1,6 +1,6 @@
 # AI Prototype Starter Repo
 
-This repository is a starter kit for 3rd-year design students to build rapid, proof-of-concept AI product prototypes.  
+This codebase is a starter kit for 3rd-year design students to build rapid, proof-of-concept AI product prototypes.  
 
 The goal is to keep things simple, readable, and focused on demonstrating the product idea without getting bogged down in complex architecture.
 
@@ -11,7 +11,7 @@ The goal is to keep things simple, readable, and focused on demonstrating the pr
 You’ll go from zero → running your own AI app in 3 simple phases:
 
 1. **Set up your vibe coding station** ⚙️  
-   (install tools like Antigravity + Python)
+   (install tools like Antigravity + Git + Python)
 
 2. **Prepare your project environment** 🧩  
    (install dependencies + connect to AI)
@@ -22,7 +22,8 @@ You’ll go from zero → running your own AI app in 3 simple phases:
 ---
 
 ## Tech Stack
-- **Python**: Core logic  
+- **Git**: Saves your work securely
+- **Python**: Programming language  
 - **Streamlit**: Fast, easy-to-use user interface  
 - **OpenAI**: AI models via an async helper library  
 
@@ -41,39 +42,42 @@ This is your AI-powered coding environment.
 
 ---
 
-### 2. Install Python 🐍
+### 2. Install Git 🌳
 
-Python runs your app behind the scenes.
+Git lets you save your progress and go back in time if you break something.
 
 #### macOS
-- Go to: https://www.python.org/downloads/  
-- Install Python 3.10 or newer  
+- Open your terminal and run: `git --version`
+- If it's not installed, a window will pop up asking if you want to install the "Command Line Developer Tools." Click **Install**.
 
-Optional (cleaner setup):
-
-brew install python
+#### Windows
+- Go to: https://gitforwindows.org/
+- Click **Download** and run the installer. 
+- Keep clicking **Next** to accept all the default settings (they are perfect as-is).
 
 ---
 
+### 3. Install Python 🐍
+
+Python runs your app behind the scenes.
+
+- Go to: https://www.python.org/downloads/release/python-31313/
+- Scrool down and download the installer for macOs or windows
+
 #### Windows (read carefully ⚠️)
 
-- Go to: https://www.python.org/downloads/  
-- Download Python 3.10+  
 - During install:
   - ✅ Check **“Add Python to PATH”**
   - Then click Install  
 
----
-
-##### If “Add to PATH” is NOT available (common issue)
+- If “Add to PATH” is NOT available (common issue)
 
 No worries—do this:
 
 1. Install Python normally  
 2. Open **PowerShell**
 3. Run:
-
-setx PATH “$($env:PATH);C:\Users$env:USERNAME\AppData\Local\Programs\Python\Python311\Scripts;C:\Users$env:USERNAME\AppData\Local\Programs\Python\Python311"
+   setx PATH “$($env:PATH);C:\Users$env:USERNAME\AppData\Local\Programs\Python\Python311\Scripts;C:\Users$env:USERNAME\AppData\Local\Programs\Python\Python311"
 
 4. Restart Antigravity
 
@@ -83,43 +87,55 @@ setx PATH “$($env:PATH);C:\Users$env:USERNAME\AppData\Local\Programs\Python\Py
 
 Open terminal in Antigravity and run:
 
-python –version
+   python –version
+or try
+   python3 –version
 
 You should see something like:
 
-Python 3.10+
+   Python 3.13.13
 
 ---
 
 ## Setup Instructions
 
-1. **Open repo in Antigravity** 🪐  
-   Start your development session in the Antigravity IDE.
+1. **Clone this project in Antigravity** 🪐  
+- Open your Antigravity terminal.
+- Make a new folder in your home directory and go into it:
+   `mkdir ~/projects`
+   `cd ~/projects`
+- Copy the clone command from the GitHub page and run it:
+   `git clone <paste-your-repo-url-here>`
+- Enter the cloned directory:
+   `cd <your-repo-name>`
+- Open this new folder as your workspace in Antigravity.
 
-2. **Create virtual environment** 🧪  
-   Run:
+2. **Create virtual environment** 🧪 
+Virtual environment is a safe space for python libraries you install, so it does not interfear with other software in you laptop. 
 
-python -m venv venv
+Run:
+   python -m venv venv
 
-3. **Activate it** 🔌  
+3. **Activate virtual environment** 🔌  
 
 For Mac/Linux:
-source venv/bin/activate
+   source venv/bin/activate
 
 For Windows:
-venv\Scripts\activate
+   venv\Scripts\activate
 
 4. **Install requirements** 📦  
 
-pip install -r requirements.txt
+   pip install -r requirements.txt
 
 5. **Add OpenAI API key** 🧠  
-Open `.env` and paste your key:
-OPENAI_API_KEY=your-key-here
+Copy the `.env.example` file to create a new `.env` file, and paste your key inside it:
+
+   cp .env.example .env
 
 6. **Run the prototype** ✨  
 
-streamlit run app.py
+   streamlit run app.py
 
 ---
 
@@ -135,8 +151,8 @@ If that works → you’re set 🎉
 
 ## If Something Breaks (totally normal)
 
+- **Make sure your virtual environment is activated** 
 - Try `python3` instead of `python`  
-- Make sure your virtual environment is activated  
 - Check `.env` exists (not just `.env.example`)  
 - Re-run `pip install -r requirements.txt`  
 
@@ -144,11 +160,13 @@ If that works → you’re set 🎉
 
 ## Project Structure
 
-- `app.py`: The main Streamlit application UI. Keep this file simple!  
-- `prompts/app_instructions.md`: The system prompt given to the AI. Edit this to change its overall behavior.  
-- `services/llm_helper.py`: Built-in helper functions to call OpenAI.  
-*Note: Always use `call_plain_text()` or `call_structured_json()` from this helper rather than raw API calls.*  
-- `requirements.txt`: Minimal list of required packages  
+- `app.py`: The main Streamlit application UI. This code strictly handles the frontend, buttons, and layouts.
+- `pipelines/`: The backend folder. Files here wire together the prompt loading, schema parsing, and model calls.
+- `pipelines/schemas.py`: Where strict data structures (Pydantic BaseModels) are kept.
+- `prompts/`: A folder storing system prompt given to the AI. Edit these Markdown files to change its overall behavior.
+- `services/llm_helper.py`: Built-in helper functions to call OpenAI.
+*Note: Always use `call_plain_text()` or `call_structured_json()` from this helper rather than raw API calls.*
+- `requirements.txt`: Minimal list of required packages
 
 ---
 
@@ -156,16 +174,11 @@ If that works → you’re set 🎉
 
 Think of Antigravity as your AI collaborator.
 
-When asking it to build features:
-
-- "Please describe the feature briefly before writing code."  
-- "Give me the smallest working version first."  
-- "Explain this code simply."  
-- "Keep things beginner-friendly."  
+When asking it to build features, keep this in mind
 
 Try to:
 - describe what you want in plain language  
-- build one feature at a time  
+- ask for you main one feature  
 - avoid overcomplicating  
 
 Avoid:
@@ -192,14 +205,16 @@ If something feels confusing → ask the AI to explain it. That’s part of the 
 
 ## ✦ The Design Student Workflow
 
-When building apps with AI, think about **Separation of Concerns**. You design the experience, the AI handles the wiring.
+When building apps with AI, think about what you should do and what Antigravity should handle. You design the experience, the AI handles the wiring.
 
 **Follow this 3-Step Workflow:**
 
 1. **Focus on the Prompts (The "Creative" Part)**  
    Open the `prompts/` folder and create a `.md` file for each step of your reasoning pipeline. Tweak the wording, rules, and tone in plain English until the AI behaves exactly how you want.
+
 2. **Focus on the Interface (The "UX" Part)**  
    Sketch or describe how you want the Streamlit app to look. Do you want a sidebar? Two input fields? A status indicator?
+
 3. **Delegate the Wiring & Data Structures (The "Engineering" Part)**  
    Instead of writing Python code, simply tell Antigravity something like:  
-   > *"I have a two-step pipeline. First, use `prompts/analyze.md` and grab a list of topics. Then, pass those topics into `prompts/draft.md` and output a final paragraph. Please wire this up in `app.py` and manage the necessary structured outputs in `schemas.py` for me."*
+   > *"I have a two-step pipeline. First, use `prompts/analyze.md` and grab a list of topics. Then, pass those topics into `prompts/draft.md` and output a final paragraph. Please wire this up in a new `pipelines/my_feature.py` script, define the Pydantic schemas, and hook it up to the buttons in `app.py`."*

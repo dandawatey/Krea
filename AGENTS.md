@@ -23,7 +23,7 @@ Do not prioritize:
 Assume the user may be new to Python, APIs, and Streamlit.
 
 When helping:
-- manage and write Python/Pydantic schemas for the student when asked, but always include a gentle nudge for them to read and understand the `schemas.py` file to learn how data structures work.
+- manage and write Python/Pydantic schemas for the student inside `pipelines/schemas.py` when asked, but always include a gentle nudge for them to read and understand the schema forms to learn how data structures work.
 - explain what you are doing in simple terms
 - keep explanations short unless asked for more detail
 - when introducing a new concept, define it in one sentence
@@ -52,11 +52,11 @@ unless the user explicitly asks and the instructor approves.
 ## Code organization
 Keep the project structure simple.
 
-- `app.py` = Streamlit UI only
-- `services/llm_helper.py` = OpenAI helper functions
-- `prompts/app_instructions.md` = prompt instructions and app behavior
-- small helper functions are okay
-- keep functions short and single-purpose
+- `app.py` = Streamlit UI components ONLY. It must never load prompts or call the LLM directly.
+- `pipelines/` = All backend logic. Functions here must orchestrate prompt loading, schema validation, and OpenAI calls.
+- `pipelines/schemas.py` = Pydantic structures.
+- `services/llm_helper.py` = OpenAI helper functions (`call_plain_text`, `call_structured_json`).
+- `prompts/*.md` = system prompt instructions.
 
 ## OpenAI usage rules
 Always use the helper functions from `services/llm_helper.py`.
