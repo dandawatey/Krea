@@ -234,6 +234,23 @@ html, body, [class*="css"] {
     background: var(--bg-accent);
 }
 
+[data-testid="stFileUploader"] * {
+    color: var(--text-primary) !important;
+}
+
+[data-testid="stFileUploader"] button {
+    background: var(--btn-bg) !important;
+    color: white !important;
+    border-radius: 8px !important;
+    font-weight: 700 !important;
+    border: none !important;
+    padding: 0.6rem 1.2rem !important;
+}
+
+[data-testid="stFileUploader"] button:hover {
+    background: var(--btn-hover) !important;
+}
+
 /* ── Text input / number input ── */
 .stTextInput > div > div > input,
 .stNumberInput > div > div > input,
