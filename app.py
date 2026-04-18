@@ -608,16 +608,41 @@ st.markdown('</div>', unsafe_allow_html=True)
 with st.sidebar:
     st.markdown('<div class="sidebar-section-label">Product Setup</div>', unsafe_allow_html=True)
 
-    # Image upload
-    uploaded_file = st.file_uploader(
-        "📸 Upload Product Photo",
+    # Image upload (multiple files)
+    uploaded_files = st.file_uploader(
+        "📸 Upload Product Photos",
         type=["jpg", "jpeg", "png", "webp"],
-        help="Clear photo with clean background works best",
+        help="Upload one or more product photos",
         label_visibility="collapsed",
+        accept_multiple_files=True,
     )
 
-    if uploaded_file:
-        st.image(uploaded_file, caption="Your Product", use_container_width=True, width=260)
+    # Display uploaded files
+    if uploaded_files:
+        st.markdown(f"**📁 {len(uploaded_files)} file(s) uploaded**")
+
+        # Create tabs to view each file
+        if len(uploaded_files) == 1:
+            st.image(uploaded_files[0], caption="Your Product", use_container_width=True, width=260)
+            selected_file_idx = 0
+        else:
+            # Let user select which file to process
+            file_names = [f.name for f in uploaded_files]
+            selected_name = st.selectbox(
+                "Select file to process:",
+                options=file_names,
+                label_visibility="collapsed",
+            )
+            selected_file_idx = file_names.index(selected_name)
+
+            # Show selected file preview
+            st.image(uploaded_files[selected_file_idx], caption=f"Selected: {selected_name}", use_container_width=True, width=260)
+
+        # Store selected file for processing
+        uploaded_file = uploaded_files[selected_file_idx]
+    else:
+        uploaded_file = None
+        selected_file_idx = 0
 
     st.markdown('<div class="sidebar-divider"></div>', unsafe_allow_html=True)
 
