@@ -30,7 +30,7 @@ st.set_page_config(
 )
 
 # ── Determine theme ──────────────────────────────────────────────────────────
-is_dark = st.session_state["theme"] == "light"
+is_dark = st.session_state["theme"] == "dark"
 
 # ── WCAG-compliant color system with dark/light mode ───────────────────────
 theme_override = ""
