@@ -555,30 +555,51 @@ def render_pricing_chart(competitors, suggested_price, is_dark=False):
 # ── TOP HEADER
 # ══════════════════════════════════════════════════════════════════════════════
 
-st.markdown(f"""
-<div class="header-container">
+# Header with branding, navigation and theme toggle
+st.markdown('<div class="header-container">', unsafe_allow_html=True)
+
+col_brand, col_nav_buttons, col_theme = st.columns([2, 2.5, 0.5])
+
+with col_brand:
+    st.markdown("""
     <div class="header-brand">
-        <div>
-            <div class="header-logo">✦ Krea</div>
-            <div class="header-tagline">AI Product Listing Assistant</div>
-        </div>
+        <div class="header-logo">✦ Krea</div>
+        <div class="header-tagline">AI Product Listing Assistant</div>
     </div>
-    <div class="header-nav">
-        <span class="header-nav-item {'active' if st.session_state['page'] == 'create' else ''}"
-              style="cursor: pointer;" onclick="document.querySelector('[data-testid=stMetricDelta]')?.click()">
-            Create
-        </span>
-        <span class="header-nav-item {'active' if st.session_state['page'] == 'history' else ''}"
-              style="cursor: pointer;">
-            History
-        </span>
-        <span class="header-nav-item {'active' if st.session_state['page'] == 'about' else ''}"
-              style="cursor: pointer;">
-            About
-        </span>
-    </div>
-</div>
-""", unsafe_allow_html=True)
+    """, unsafe_allow_html=True)
+
+with col_nav_buttons:
+    nav_col1, nav_col2, nav_col3 = st.columns(3)
+
+    with nav_col1:
+        if st.button("📸 Create", key="nav_create_btn", use_container_width=True):
+            st.session_state["page"] = "create"
+            st.rerun()
+
+    with nav_col2:
+        if st.button("🕒 History", key="nav_history_btn", use_container_width=True):
+            st.session_state["page"] = "history"
+            st.rerun()
+
+    with nav_col3:
+        if st.button("ℹ️ About", key="nav_about_btn", use_container_width=True):
+            st.session_state["page"] = "about"
+            st.rerun()
+
+with col_theme:
+    theme_col1, theme_col2 = st.columns(2)
+
+    with theme_col1:
+        if st.button("☀️", key="header_light", help="Light Mode", use_container_width=True):
+            st.session_state["theme"] = "light"
+            st.rerun()
+
+    with theme_col2:
+        if st.button("🌙", key="header_dark", help="Dark Mode", use_container_width=True):
+            st.session_state["theme"] = "dark"
+            st.rerun()
+
+st.markdown('</div>', unsafe_allow_html=True)
 
 # ══════════════════════════════════════════════════════════════════════════════
 # ── LEFT SIDEBAR: Input Form
@@ -711,43 +732,11 @@ with st.sidebar:
             st.success("✅ Listing generated successfully!")
             st.rerun()
 
-    # Theme toggle
-    st.markdown('<div class="sidebar-divider"></div>', unsafe_allow_html=True)
-    st.markdown('<div class="sidebar-section-label">Theme</div>', unsafe_allow_html=True)
-
-    col1, col2 = st.columns(2)
-    with col1:
-        if st.button("☀️ Light", key="theme_light", use_container_width=True):
-            st.session_state["theme"] = "light"
-            st.rerun()
-
-    with col2:
-        if st.button("🌙 Dark", key="theme_dark", use_container_width=True):
-            st.session_state["theme"] = "dark"
-            st.rerun()
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 # ── MAIN CONTENT AREA (Right Side)
 # ══════════════════════════════════════════════════════════════════════════════
-
-# Navigation in main area
-col_nav1, col_nav2, col_nav3 = st.columns([1, 1, 1])
-
-with col_nav1:
-    if st.button("📸 Create Listing", use_container_width=True, key="nav_create"):
-        st.session_state["page"] = "create"
-        st.rerun()
-
-with col_nav2:
-    if st.button("🕒 History", use_container_width=True, key="nav_history"):
-        st.session_state["page"] = "history"
-        st.rerun()
-
-with col_nav3:
-    if st.button("ℹ️ How It Works", use_container_width=True, key="nav_about"):
-        st.session_state["page"] = "about"
-        st.rerun()
 
 st.markdown("---")
 
