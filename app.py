@@ -16,8 +16,10 @@ if "page" not in st.session_state:
     st.session_state["page"] = "create"
 if "theme" not in st.session_state:
     st.session_state["theme"] = "light"
-if "active_tab" not in st.session_state:
-    st.session_state["active_tab"] = 0
+if "active_output_tab" not in st.session_state:
+    st.session_state["active_output_tab"] = 0
+if "current_result" not in st.session_state:
+    st.session_state["current_result"] = None
 
 # ── Page configuration ────────────────────────────────────────────────────────
 st.set_page_config(
@@ -28,7 +30,7 @@ st.set_page_config(
 )
 
 # ── Determine theme ──────────────────────────────────────────────────────────
-is_dark = st.session_state["theme"] == "dark"
+is_dark = st.session_state["theme"] == "light"
 
 # ── WCAG-compliant color system with dark/light mode ───────────────────────
 theme_override = ""
@@ -55,7 +57,7 @@ if is_dark:
     </style>
     """
 
-# ── Main CSS stylesheet (light mode + variables for dark) ──────────────────
+# ── Main CSS stylesheet ──────────────────────────────────────────────────────
 st.markdown("""
 <style>
 /* ── CSS Variables (Light Mode by default) ── */
@@ -92,7 +94,7 @@ html, body, [class*="css"] {
 /* ── Sidebar styling ── */
 [data-testid="stSidebar"] {
     background-color: var(--bg-secondary);
-    border-right: 1.5px solid var(--border);
+    border-right: 2px solid var(--border);
 }
 
 [data-testid="stSidebar"] * {
@@ -101,42 +103,65 @@ html, body, [class*="css"] {
 
 /* ── Sidebar brand header ── */
 .sidebar-header {
-    font-size: 1.8rem;
+    font-size: 2rem;
     font-weight: 800;
     color: var(--orange);
     text-align: center;
-    padding: 1.5rem 0 1rem 0;
+    padding: 1.2rem 0 0.8rem 0;
     border-bottom: 2px solid var(--border);
-    margin-bottom: 1.5rem;
+    margin-bottom: 1rem;
     letter-spacing: -0.5px;
 }
 
-/* ── Sidebar nav buttons ── */
+/* ── Sidebar section label ── */
+.sidebar-section-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-top: 1rem;
+    margin-bottom: 0.5rem;
+    padding: 0 0.5rem;
+}
+
+/* ── Nav buttons ── */
+.nav-buttons {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 1.5rem;
+}
+
 .nav-button {
-    background: transparent;
+    flex: 1;
+    padding: 0.6rem;
+    border-radius: 10px;
+    border: 2px solid var(--border);
+    background: var(--bg-card);
     color: var(--text-primary);
-    border: 2px solid transparent;
-    border-radius: 12px;
-    padding: 0.8rem 1rem;
-    margin: 0.4rem 0;
     cursor: pointer;
-    font-weight: 500;
+    font-weight: 600;
+    font-size: 1.3rem;
     transition: all 0.15s ease;
-    width: 100%;
-    text-align: left;
-    font-size: 1rem;
+    text-align: center;
 }
 
 .nav-button:hover {
-    background: var(--bg-accent);
     border-color: var(--orange);
     color: var(--orange);
 }
 
 .nav-button.active {
     background: var(--orange);
-    color: var(--btn-text);
     border-color: var(--orange);
+    color: white;
+}
+
+/* ── Divider ── */
+.sidebar-divider {
+    border: none;
+    border-top: 1.5px solid var(--border);
+    margin: 1rem 0;
 }
 
 /* ── Button styling (primary) ── */
@@ -151,6 +176,7 @@ html, body, [class*="css"] {
     letter-spacing: 0.3px;
     transition: all 0.2s ease;
     box-shadow: var(--shadow);
+    width: 100%;
 }
 
 .stButton > button:hover {
@@ -203,6 +229,11 @@ html, body, [class*="css"] {
 .stNumberInput > div > div > input:focus,
 .stSelectbox > div > div > select:focus {
     border-color: var(--orange);
+}
+
+/* ── Slider ── */
+.stSlider > div > div {
+    color: var(--text-primary);
 }
 
 /* ── Tabs ── */
@@ -291,13 +322,6 @@ html, body, [class*="css"] {
     color: var(--text-primary);
 }
 
-/* ── Divider ── */
-hr {
-    border: none;
-    border-top: 1.5px solid var(--border);
-    margin: 1.5rem 0;
-}
-
 /* ── Expander ── */
 [data-testid="stExpander"] {
     border: 1.5px solid var(--border);
@@ -305,32 +329,18 @@ hr {
     background: var(--bg-card);
 }
 
-/* ── Info/Success/Warning/Error boxes ── */
-.stSuccess, .stInfo, .stWarning, .stError {
+/* ── Markdown text ── */
+.stMarkdown {
     color: var(--text-primary);
-}
-
-/* ── Code block (copy button included) ── */
-[data-testid="stCodeBlock"] {
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-    border: 1px solid var(--border);
-    border-radius: 8px;
 }
 
 /* ── Link color ── */
 a {
     color: var(--orange-accent);
 }
-
-/* ── Markdown text ── */
-.stMarkdown {
-    color: var(--text-primary);
-}
 </style>
 """, unsafe_allow_html=True)
 
-# Apply dark mode overrides
 st.markdown(theme_override, unsafe_allow_html=True)
 
 
@@ -364,140 +374,106 @@ def render_pricing_chart(competitors, suggested_price, is_dark=False):
     return fig
 
 
-# ── SIDEBAR NAVIGATION ────────────────────────────────────────────────────────
+# ══════════════════════════════════════════════════════════════════════════════
+# ── LEFT SIDEBAR: Navigation + Input Form
+# ══════════════════════════════════════════════════════════════════════════════
+
 with st.sidebar:
     st.markdown('<div class="sidebar-header">✦ Krea</div>', unsafe_allow_html=True)
-    st.markdown("---")
 
     # Navigation buttons
+    st.markdown('<div class="sidebar-section-label">Navigation</div>', unsafe_allow_html=True)
     col1, col2, col3 = st.columns(3)
 
     with col1:
-        if st.button("📸", key="nav_create", use_container_width=True,
-                     help="Create Listing"):
+        if st.button("📸", key="nav_create", use_container_width=True, help="Create Listing"):
             st.session_state["page"] = "create"
 
     with col2:
-        if st.button("🕒", key="nav_history", use_container_width=True,
-                     help="History"):
+        if st.button("🕒", key="nav_history", use_container_width=True, help="History"):
             st.session_state["page"] = "history"
 
     with col3:
-        if st.button("ℹ️", key="nav_about", use_container_width=True,
-                     help="How to Use"):
+        if st.button("ℹ️", key="nav_about", use_container_width=True, help="How to Use"):
             st.session_state["page"] = "about"
 
-    st.markdown("---")
+    st.markdown('<hr class="sidebar-divider">', unsafe_allow_html=True)
 
-    # Theme toggle
-    st.markdown("**Theme**")
-    theme_col1, theme_col2 = st.columns(2)
-    with theme_col1:
-        if st.button("☀️", key="theme_light", use_container_width=True,
-                     help="Light Mode"):
-            st.session_state["theme"] = "light"
-            st.rerun()
+    # Input form (only on Create page)
+    if st.session_state["page"] == "create":
+        st.markdown('<div class="sidebar-section-label">Product Setup</div>', unsafe_allow_html=True)
 
-    with theme_col2:
-        if st.button("🌙", key="theme_dark", use_container_width=True,
-                     help="Dark Mode"):
-            st.session_state["theme"] = "dark"
-            st.rerun()
-
-
-# ── MAIN CONTENT ─────────────────────────────────────────────────────────────
-
-if st.session_state["page"] == "create":
-    # Create Listing Page with 2 tabs
-    st.markdown("""
-    <div style="text-align:center; padding: 1rem 0;">
-        <div style="font-size:2.4rem; font-weight:800; letter-spacing:-1px; color:#FF6B35;">
-            Create Your Listing ✦
-        </div>
-        <div style="color:var(--text-secondary); font-size:0.95rem; margin-top:0.3rem;">
-            Turn your product into a ready-to-sell listing
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
-
-    tab1, tab2 = st.tabs(["📝 Setup", "✨ Your Listing"])
-
-    # ── TAB 1: Setup ──
-    with tab1:
-        st.markdown('<div class="section-header">📸 Upload your product photo</div>', unsafe_allow_html=True)
+        # Image upload
         uploaded_file = st.file_uploader(
-            "",
+            "📸 Upload product photo",
             type=["jpg", "jpeg", "png", "webp"],
-            help="Upload a clear photo of your product.",
+            help="Clear photo, clean background preferred",
             label_visibility="collapsed",
         )
 
         if uploaded_file:
-            st.image(uploaded_file, caption="Your product", width=280)
+            st.image(uploaded_file, caption="Your product", width=260)
 
         st.markdown("---")
 
-        st.markdown('<div class="section-header">📝 Product Details</div>', unsafe_allow_html=True)
+        # Time input
+        st.markdown("**⏱ Time spent**")
+        time_hours = st.radio(
+            "",
+            options=["< 1 hr", "1–2 hrs", "2–4 hrs", "4–8 hrs", "8–16 hrs", "16+ hrs"],
+            key="time_hours",
+            label_visibility="collapsed",
+            horizontal=False,
+        )
 
-        col1, col2 = st.columns(2)
-        with col1:
-            st.markdown("**⏱ Time spent making it**")
-            time_hours = st.radio(
-                "",
-                options=["< 1 hr", "1–2 hrs", "2–4 hrs", "4–8 hrs", "8–16 hrs", "16+ hrs"],
-                key="time_hours",
-                label_visibility="collapsed",
-                horizontal=True,
-            )
+        # Effort input
+        st.markdown("**💪 Effort level**")
+        effort_level = st.radio(
+            "",
+            options=["Easy", "Medium", "Hard"],
+            key="effort_level",
+            label_visibility="collapsed",
+            horizontal=False,
+        )
 
-        with col2:
-            st.markdown("**💪 Effort level**")
-            effort_level = st.radio(
-                "",
-                options=["Easy", "Medium", "Hard"],
-                key="effort_level",
-                label_visibility="collapsed",
-                horizontal=True,
-            )
+        # Cost input
+        material_cost = st.number_input(
+            "💰 Material cost (₹)",
+            min_value=0,
+            max_value=100000,
+            value=200,
+            step=50,
+        )
 
-        col3, col4 = st.columns(2)
-        with col3:
-            material_cost = st.number_input(
-                "💰 Material / production cost (₹)",
-                min_value=0,
-                max_value=100000,
-                value=200,
-                step=50,
-            )
+        # Profit margin
+        profit_margin = st.slider(
+            "📈 Profit margin (%)",
+            min_value=10,
+            max_value=300,
+            value=60,
+            step=10,
+        )
 
-        with col4:
-            profit_margin = st.slider(
-                "📈 Desired profit margin (%)",
-                min_value=10,
-                max_value=300,
-                value=60,
-                step=10,
-            )
-
+        # Writing style
         st.markdown("**✍️ Writing style**")
         writing_style = st.radio(
             "",
             options=["Luxury", "Minimal", "Playful", "Professional", "Warm"],
             key="writing_style",
             label_visibility="collapsed",
-            horizontal=True,
+            horizontal=False,
         )
 
         st.markdown("---")
 
         # Generate button
-        generate_clicked = st.button("✦ Generate My Listing", use_container_width=True, type="primary")
+        generate_clicked = st.button("✦ Generate Listing", use_container_width=True, type="primary")
 
         if generate_clicked:
             if not uploaded_file:
                 st.warning("Please upload a product photo first.")
             elif not os.environ.get("OPENAI_API_KEY"):
-                st.error("OpenAI API key not found. Add it to your .env file.")
+                st.error("OpenAI API key missing in .env")
             else:
                 image_bytes = uploaded_file.read()
                 ext = uploaded_file.name.split(".")[-1].lower()
@@ -528,11 +504,18 @@ if st.session_state["page"] == "create":
                         st.error(f"Listing generation failed: {e}")
                         st.stop()
 
-                with st.spinner("🎨 Generating your advertisement image..."):
+                with st.spinner("🎨 Generating ad image..."):
                     try:
                         image_url = generate_ad_image(listing)
                     except Exception as e:
                         st.warning(f"Image generation failed (listing is complete): {e}")
+
+                # Save result
+                st.session_state["current_result"] = {
+                    "analysis": analysis,
+                    "listing": listing,
+                    "image_url": image_url,
+                }
 
                 # Save to history
                 st.session_state["krea_history"].append({
@@ -542,21 +525,53 @@ if st.session_state["page"] == "create":
                     "image_url": image_url,
                 })
 
-                # Switch to results tab
-                st.session_state["active_tab"] = 1
+                # Switch to Results tab
+                st.session_state["active_output_tab"] = 1
+                st.success("✓ Listing generated!")
                 st.rerun()
 
-    # ── TAB 2: Results ──
-    with tab2:
-        if not st.session_state["krea_history"]:
-            st.info("Generate a listing first on the Setup tab to see results here.")
-        else:
-            latest = st.session_state["krea_history"][-1]
-            analysis = latest["analysis"]
-            listing = latest["listing"]
-            image_url = latest.get("image_url")
+    # Theme toggle
+    st.markdown('<hr class="sidebar-divider">', unsafe_allow_html=True)
+    st.markdown('<div class="sidebar-section-label">Theme</div>', unsafe_allow_html=True)
 
-            st.markdown('<div class="section-header">🧠 Product Intelligence</div>', unsafe_allow_html=True)
+    theme_col1, theme_col2 = st.columns(2)
+    with theme_col1:
+        if st.button("☀️ Light", key="theme_light", use_container_width=True):
+            st.session_state["theme"] = "light"
+            st.rerun()
+
+    with theme_col2:
+        if st.button("🌙 Dark", key="theme_dark", use_container_width=True):
+            st.session_state["theme"] = "dark"
+            st.rerun()
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ── RIGHT SIDE: Main Content Area with Tabs
+# ══════════════════════════════════════════════════════════════════════════════
+
+if st.session_state["page"] == "create":
+    # Create page with tabs for output
+    st.markdown("""
+    <div style="text-align:center; padding: 1.5rem 0;">
+        <div style="font-size:2.2rem; font-weight:800; letter-spacing:-1px; color:#FF6B35;">
+            Create Your Listing ✦
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    # Tabs for output
+    if st.session_state["current_result"]:
+        result = st.session_state["current_result"]
+        analysis = result["analysis"]
+        listing = result["listing"]
+        image_url = result.get("image_url")
+
+        tab1, tab2, tab3, tab4 = st.tabs(["📊 Analysis", "💰 Pricing", "📝 Content", "🖼️ Ad Image"])
+
+        # ── TAB 1: Product Analysis ──
+        with tab1:
+            st.markdown('<div class="section-header">Product Intelligence</div>', unsafe_allow_html=True)
             st.markdown('<div class="krea-card">', unsafe_allow_html=True)
 
             col_a, col_b = st.columns(2)
@@ -564,6 +579,7 @@ if st.session_state["page"] == "create":
                 st.markdown(f"**Type:** {analysis.product_type}")
                 st.markdown(f"**Material:** {analysis.material}")
                 st.markdown(f"**Style:** {analysis.style}")
+
             with col_b:
                 st.markdown("**Target Audience:**")
                 st.info(analysis.target_audience)
@@ -573,7 +589,9 @@ if st.session_state["page"] == "create":
             st.markdown(features_html, unsafe_allow_html=True)
             st.markdown('</div>', unsafe_allow_html=True)
 
-            st.markdown('<div class="section-header">💰 Pricing Recommendation</div>', unsafe_allow_html=True)
+        # ── TAB 2: Pricing ──
+        with tab2:
+            st.markdown('<div class="section-header">Pricing Recommendation</div>', unsafe_allow_html=True)
             st.markdown('<div class="krea-card">', unsafe_allow_html=True)
 
             st.markdown(f'<div class="price-badge">₹{listing.suggested_price:,}</div>', unsafe_allow_html=True)
@@ -582,10 +600,11 @@ if st.session_state["page"] == "create":
             with col_m1:
                 st.markdown(f"""
                 <div class="metric-box">
-                    <div class="metric-label">Min Price</div>
+                    <div class="metric-label">Min</div>
                     <div class="metric-value">₹{listing.min_price:,}</div>
                 </div>
                 """, unsafe_allow_html=True)
+
             with col_m2:
                 st.markdown(f"""
                 <div class="metric-box">
@@ -593,15 +612,16 @@ if st.session_state["page"] == "create":
                     <div class="metric-value" style="color:#FF6B35;">₹{listing.suggested_price:,}</div>
                 </div>
                 """, unsafe_allow_html=True)
+
             with col_m3:
                 st.markdown(f"""
                 <div class="metric-box">
-                    <div class="metric-label">Max Price</div>
+                    <div class="metric-label">Max</div>
                     <div class="metric-value">₹{listing.max_price:,}</div>
                 </div>
                 """, unsafe_allow_html=True)
 
-            st.markdown("**Competitor Pricing Comparison**")
+            st.markdown("**Competitor Pricing**")
             if listing.competitors:
                 fig = render_pricing_chart(listing.competitors, listing.suggested_price, is_dark)
                 st.pyplot(fig)
@@ -609,43 +629,51 @@ if st.session_state["page"] == "create":
 
                 with st.expander("📌 Competitor References"):
                     for c in listing.competitors:
-                        st.markdown(f"- **{c.platform}** — ₹{c.price_low:,}–₹{c.price_high:,} · `{c.reference}`")
+                        st.markdown(f"- **{c.platform}** — ₹{c.price_low:,}–₹{c.price_high:,}")
 
             with st.expander("🤔 Why this price?"):
                 st.write(listing.pricing_reasoning)
 
+            st.markdown('<div class="section-header">Market Opportunity</div>', unsafe_allow_html=True)
+            st.success(listing.market_gap)
             st.markdown('</div>', unsafe_allow_html=True)
 
-            st.markdown('<div class="section-header">🎯 Market Opportunity</div>', unsafe_allow_html=True)
-            st.markdown(f'<div class="krea-card">{listing.market_gap}</div>', unsafe_allow_html=True)
-
-            st.markdown('<div class="section-header">📄 Product Description</div>', unsafe_allow_html=True)
+        # ── TAB 3: Content ──
+        with tab3:
+            st.markdown('<div class="section-header">Product Description</div>', unsafe_allow_html=True)
             st.markdown('<div class="krea-card">', unsafe_allow_html=True)
-            st.markdown("*Copy and use on Etsy, Instagram, or any listing site:*")
             st.code(listing.product_description, language="")
             st.markdown('</div>', unsafe_allow_html=True)
 
-            st.markdown('<div class="section-header">📱 Instagram Caption</div>', unsafe_allow_html=True)
+            st.markdown('<div class="section-header">Instagram Caption</div>', unsafe_allow_html=True)
             st.markdown('<div class="krea-card">', unsafe_allow_html=True)
             st.code(listing.instagram_caption, language="")
+
             hashtag_text = "  ".join([f"#{h}" for h in listing.hashtags])
             st.markdown("**Hashtags:**")
             st.code(hashtag_text, language="")
             st.markdown('</div>', unsafe_allow_html=True)
 
+        # ── TAB 4: Ad Image ──
+        with tab4:
             if image_url:
-                st.markdown('<div class="section-header">🖼️ AI-Generated Ad Image</div>', unsafe_allow_html=True)
+                st.markdown('<div class="section-header">AI-Generated Ad Image</div>', unsafe_allow_html=True)
                 st.markdown('<div class="krea-card">', unsafe_allow_html=True)
-                st.image(image_url, caption="Advertisement-style product image", use_container_width=True)
-                st.caption(f"*Image prompt: {listing.image_prompt[:120]}...*")
+                st.image(image_url, use_container_width=True)
+                st.caption(f"*Prompt: {listing.image_prompt[:100]}...*")
                 st.markdown('</div>', unsafe_allow_html=True)
+            else:
+                st.info("Image generation skipped or failed. All other outputs are ready to use.")
+
+    else:
+        st.info("📝 Fill out the form on the left and click 'Generate Listing' to see results here.")
 
 
 elif st.session_state["page"] == "history":
-    # History Page
+    # History page
     st.markdown("""
-    <div style="text-align:center; padding: 1rem 0;">
-        <div style="font-size:2.4rem; font-weight:800; letter-spacing:-1px; color:#FF6B35;">
+    <div style="text-align:center; padding: 1.5rem 0;">
+        <div style="font-size:2.2rem; font-weight:800; letter-spacing:-1px; color:#FF6B35;">
             Listing History 🕒
         </div>
     </div>
@@ -682,10 +710,10 @@ elif st.session_state["page"] == "history":
 
 
 elif st.session_state["page"] == "about":
-    # How to Use Page
+    # How to Use page
     st.markdown("""
-    <div style="text-align:center; padding: 1rem 0;">
-        <div style="font-size:2.4rem; font-weight:800; letter-spacing:-1px; color:#FF6B35;">
+    <div style="text-align:center; padding: 1.5rem 0;">
+        <div style="font-size:2.2rem; font-weight:800; letter-spacing:-1px; color:#FF6B35;">
             How to Use Krea ℹ️
         </div>
     </div>
@@ -706,43 +734,27 @@ Krea is an AI-powered assistant that turns your handmade or artisan products int
 - **Creates Instagram-ready captions** with relevant hashtags
 - **Generates advertisement images** using AI
 
-### 📋 Step-by-Step Guide
+### 📋 How It Works
 
-#### 1. Upload Your Product Photo
-- Take a clear photo of your product
-- A clean, well-lit background works best
-- Upload a JPG, PNG, or WebP file
-
-#### 2. Tell Us About Your Product
-- **Time spent:** How long did it take to make?
-- **Effort level:** Easy, Medium, or Hard?
-- **Material cost:** What did raw materials cost (₹)?
-- **Profit margin:** How much profit do you want? (%)
-- **Writing style:** Choose a tone for descriptions (Luxury, Minimal, Playful, etc.)
-
-#### 3. Generate Your Listing
-- Click the "Generate My Listing" button
-- Krea analyzes your product in real-time
-- You'll get pricing, descriptions, captions, and an ad image
-
-#### 4. Copy and Use
-- Copy the generated description to Etsy, Meesho, Instagram, or any platform
-- Use the Instagram caption for social media
-- Download or share the generated ad image
+1. **Upload your product photo** on the left sidebar
+2. **Fill in product details**: time spent, effort level, material cost, profit margin, writing style
+3. **Click "Generate Listing"** and Krea analyzes your product in real-time
+4. **View results in tabs**: Product analysis, pricing with competitors, descriptions, and AI-generated ad image
+5. **Copy and use** across Etsy, Meesho, Instagram, or any platform
 
 ### 💡 Tips for Best Results
 
 - Use clear, well-lit product photos
 - Be honest about time and materials spent
 - Choose a writing style that matches your brand
-- The suggested price is a starting point — you can adjust based on your market
-
-### ❓ Questions?
-
-Krea uses AI to analyze your products. Results are suggestions, not guaranteed. Always review and adjust prices based on your local market and competition.
+- The suggested price is a starting point — adjust based on your market
 
 ### 🌙 Dark/Light Mode
 
-Toggle between dark and light themes using the buttons in the sidebar. Choose whichever is more comfortable for your eyes.
+Toggle between themes in the sidebar to choose what's comfortable for you.
+
+### ❓ Questions?
+
+Krea uses AI to analyze your products. All results are suggestions. Always review and adjust based on your local market and competition.
     """)
     st.markdown('</div>', unsafe_allow_html=True)
