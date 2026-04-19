@@ -1,1017 +1,930 @@
-import streamlit as st
 import os
-import matplotlib.pyplot as plt
-import matplotlib.patches as mpatches
-import numpy as np
 from dotenv import load_dotenv
 
-from pipelines.krea import run_product_analysis, run_krea_listing, generate_ad_image
-
+# Load environment variables FIRST before any other imports
 load_dotenv()
 
-# ── Initialise session state ──────────────────────────────────────────────────
-if "krea_history" not in st.session_state:
-    st.session_state["krea_history"] = []
-if "page" not in st.session_state:
-    st.session_state["page"] = "create"
-if "theme" not in st.session_state:
-    st.session_state["theme"] = "light"
-if "current_result" not in st.session_state:
-    st.session_state["current_result"] = None
+import streamlit as st
+import time
+from datetime import datetime
+import plotly.graph_objects as go
+from pipelines.krea import run_product_analysis, run_krea_listing, generate_ad_images
+from services.db import init_db, save_listing, get_all_listings, image_b64_to_bytes
 
-# ── Page configuration ────────────────────────────────────────────────────────
+# Initialize database
+init_db()
+
+# ── PAGE CONFIG ──────────────────────────────────────────────────────────────
 st.set_page_config(
     page_title="Krea — AI Product Listing Assistant",
     page_icon="✦",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed"
 )
 
-# ── Determine theme ──────────────────────────────────────────────────────────
-is_dark = st.session_state["theme"] == "dark"
-
-# ── WCAG-compliant color system with dark/light mode ───────────────────────
-theme_override = ""
-if is_dark:
-    theme_override = """
-    <style>
-    :root {
-        --bg: #0F0F0F;
-        --bg-secondary: #1A1A1A;
-        --bg-card: #252525;
-        --bg-accent: #2A1F1A;
-        --text-primary: #F5F5F5;
-        --text-secondary: #D0D0D0;
-        --text-muted: #888888;
-        --orange: #FF8C42;
-        --orange-accent: #FF9A6B;
-        --border: #333333;
-        --btn-hover: #D46028;
-        --shadow: 0 4px 20px rgba(0,0,0,0.6);
-    }
-    .stApp {
-        background-color: #0F0F0F;
-    }
-    </style>
-    """
-
-# ── Professional CSS stylesheet ────────────────────────────────────────────
+# ── CSS STYLING ──────────────────────────────────────────────────────────────
 st.markdown("""
 <style>
-/* ── CSS Variables (Light Mode by default) ── */
 :root {
-    --bg: #FAFAFA;
-    --bg-secondary: #F3F0ED;
-    --bg-card: #FFFFFF;
-    --bg-accent: #FFF8F4;
-    --text-primary: #111111;
-    --text-secondary: #444444;
-    --text-muted: #777777;
-    --orange: #FF6B35;
-    --orange-accent: #C44B1A;
-    --border: #E8E0D8;
-    --border-strong: #D4C4B8;
-    --btn-bg: #C0521A;
-    --btn-text: #FFFFFF;
-    --btn-hover: #A34016;
-    --shadow: 0 2px 12px rgba(0,0,0,0.08);
-    --shadow-lg: 0 8px 24px rgba(0,0,0,0.12);
+    --primary: #f97316;
+    --primary-dark: #ea580c;
+    --text-dark: #1f2937;
+    --text-light: #6b7280;
+    --text-lighter: #9ca3af;
+    --bg-white: #ffffff;
+    --bg-light: #f9fafb;
+    --border-grey: #e5e7eb;
 }
 
-/* ── Fonts ── */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
-html, body, [class*="css"] {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+* {
+    color: var(--text-dark) !important;
 }
 
-/* ── Page background ── */
+html, body, .main {
+    background-color: var(--bg-white) !important;
+    color: var(--text-dark) !important;
+}
+
 .stApp {
-    background-color: var(--bg);
-    color: var(--text-primary);
+    background-color: var(--bg-white) !important;
 }
 
-/* ── HEADER STYLING ── */
+h1, h2, h3, h4, h5, h6 {
+    color: var(--text-dark) !important;
+}
+
+p {
+    color: var(--text-dark) !important;
+}
+
 .header-container {
-    background: linear-gradient(135deg, #FFFFFF, var(--bg-secondary));
-    border-bottom: 2px solid var(--border);
-    padding: 1.2rem 2rem;
-    position: sticky;
-    top: 0;
-    z-index: 999;
-    box-shadow: var(--shadow);
     display: flex;
     justify-content: space-between;
     align-items: center;
+    padding: 1.5rem 2rem;
+    border-bottom: 1px solid var(--border-grey);
+    background-color: var(--bg-light);
+    position: sticky;
+    top: 0;
+    z-index: 999;
+    margin: -2rem -2rem 2rem -2rem;
 }
 
-.header-brand {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
+.header-title {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--primary) !important;
 }
 
-.header-logo {
-    font-size: 1.8rem;
-    font-weight: 800;
-    color: var(--orange);
-    letter-spacing: -0.5px;
-}
-
-.header-tagline {
-    font-size: 0.85rem;
-    color: var(--text-muted);
+.header-nav button {
+    border: none;
+    background: #ffffff !important;
+    color: var(--text-dark) !important;
+    cursor: pointer;
+    padding: 0.5rem 1rem;
+    border-radius: 0.5rem;
+    transition: all 0.2s;
     font-weight: 500;
 }
 
-.header-nav {
-    display: flex;
-    gap: 2rem;
-    align-items: center;
+.header-nav button:hover {
+    background-color: var(--border-grey) !important;
+    color: var(--primary) !important;
 }
 
-.header-nav-item {
-    font-size: 0.95rem;
-    font-weight: 600;
-    color: var(--text-secondary);
+.btn-primary {
+    background-color: var(--primary) !important;
+    color: white !important;
+    padding: 0.75rem 2rem;
+    border: none !important;
+    border-radius: 0.5rem;
+    font-size: 1rem;
     cursor: pointer;
-    padding: 0.5rem 1rem;
-    border-radius: 8px;
-    transition: all 0.2s ease;
-    border: 2px solid transparent;
+    transition: all 0.2s;
+    font-weight: 600;
 }
 
-.header-nav-item:hover {
-    color: var(--orange);
-    background: var(--bg-accent);
-}
-
-.header-nav-item.active {
-    color: var(--orange);
-    border-bottom: 2px solid var(--orange);
-}
-
-/* ── Sidebar styling ── */
-[data-testid="stSidebar"] {
-    background-color: var(--bg-secondary);
-    border-right: 1.5px solid var(--border);
-}
-
-[data-testid="stSidebar"] * {
-    color: var(--text-primary);
-}
-
-/* ── Sidebar section label ── */
-.sidebar-section-label {
-    font-size: 0.75rem;
-    font-weight: 800;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 1.2px;
-    margin-top: 1.5rem;
-    margin-bottom: 1rem;
-    padding: 0 0.5rem;
-}
-
-.sidebar-divider {
-    border: none;
-    border-top: 1.5px solid var(--border);
-    margin: 1.5rem 0;
-    opacity: 0.6;
-}
-
-/* ── Button styling ── */
-.stButton > button {
-    background: linear-gradient(135deg, var(--btn-bg), #D4581E);
-    color: white;
-    border: none;
-    border-radius: 10px;
-    padding: 0.75rem 1.8rem;
-    font-weight: 700;
-    font-size: 0.95rem;
-    letter-spacing: 0.4px;
-    transition: all 0.2s ease;
-    box-shadow: var(--shadow);
-    width: 100%;
-    text-transform: uppercase;
-}
-
-.stButton > button:hover {
-    background: var(--btn-hover);
-    box-shadow: var(--shadow-lg);
+.btn-primary:hover:not(:disabled) {
+    background-color: var(--primary-dark) !important;
     transform: translateY(-2px);
 }
 
-/* ── Radio / checkbox ── */
-.stRadio > div {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 0.6rem;
+.btn-primary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
 }
 
-.stRadio > div > label {
-    background: var(--bg-card);
-    border: 2px solid var(--border);
-    border-radius: 10px;
-    padding: 0.5rem 1.2rem;
-    cursor: pointer;
-    font-weight: 600;
-    color: var(--text-primary);
-    transition: all 0.15s ease;
-    font-size: 0.9rem;
+[data-testid="stButton"] button {
+    background-color: #ffffff !important;
+    color: #1f2937 !important;
+    border: 2px solid #f97316 !important;
+    border-radius: 0.5rem !important;
+    font-weight: 600 !important;
+    padding: 0.5rem 1rem !important;
+    cursor: pointer !important;
+    transition: all 0.2s !important;
 }
 
-.stRadio > div > label:hover {
-    border-color: var(--orange);
-    color: var(--orange);
-    background: var(--bg-accent);
+[data-testid="stButton"] button:hover {
+    background-color: #fef3c7 !important;
+    color: #1f2937 !important;
+    transform: translateY(-2px) !important;
 }
 
-/* ── File uploader ── */
-[data-testid="stFileUploader"] {
-    border: 2px dashed var(--orange);
-    border-radius: 12px;
-    padding: 1.5rem;
-    background: var(--bg-accent);
+[data-testid="stButton"] button:active {
+    transform: translateY(0) !important;
 }
 
-[data-testid="stFileUploader"] * {
-    color: var(--text-primary) !important;
-}
-
-[data-testid="stFileUploader"] button {
-    background: var(--btn-bg) !important;
-    color: white !important;
-    border-radius: 8px !important;
-    font-weight: 700 !important;
-    border: none !important;
-    padding: 0.6rem 1.2rem !important;
-}
-
-[data-testid="stFileUploader"] button:hover {
-    background: var(--btn-hover) !important;
-}
-
-/* ── Text input / number input ── */
-.stTextInput > div > div > input,
-.stNumberInput > div > div > input,
-.stSelectbox > div > div > select {
-    background-color: var(--bg-card);
-    color: var(--text-primary);
-    border: 2px solid var(--border);
-    border-radius: 8px;
-    padding: 0.7rem;
-    font-weight: 500;
-}
-
-.stTextInput > div > div > input:focus,
-.stNumberInput > div > div > input:focus,
-.stSelectbox > div > div > select:focus {
-    border-color: var(--orange);
-    box-shadow: 0 0 0 3px rgba(255, 107, 53, 0.1);
-}
-
-/* ── Slider ── */
-.stSlider > div > div {
-    color: var(--text-primary);
-}
-
-/* ── Tabs ── */
-[data-baseweb="tab-list"] {
-    border-bottom: 2px solid var(--border);
-    gap: 1rem;
-}
-
-[data-baseweb="tab"] {
-    color: var(--text-secondary);
-    font-weight: 700;
-    font-size: 0.95rem;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    padding: 1rem 1.5rem;
-}
-
-[aria-selected="true"] {
-    color: var(--orange);
-    border-bottom: 3px solid var(--orange);
-}
-
-/* ── Section header ── */
-.section-header {
-    color: var(--text-primary);
-    font-size: 1rem;
-    font-weight: 800;
-    letter-spacing: 0.6px;
-    text-transform: uppercase;
-    margin-bottom: 1rem;
-    padding-left: 0.8rem;
-    border-left: 4px solid var(--orange);
-}
-
-/* ── Card styling ── */
-.krea-card {
-    background: var(--bg-card);
-    border-radius: 12px;
-    padding: 1.8rem;
-    border-left: 5px solid var(--orange);
-    box-shadow: var(--shadow);
+.input-section {
+    background-color: var(--bg-light);
+    border: 1px solid var(--border-grey);
+    border-radius: 0.75rem;
+    padding: 2rem;
     margin-bottom: 1.5rem;
-    color: var(--text-primary);
-    border: 1px solid var(--border);
 }
 
-/* ── Hero section ── */
-.hero-section {
+.upload-area {
+    border: 2px dashed var(--primary);
+    border-radius: 0.75rem;
+    padding: 2rem;
     text-align: center;
-    padding: 2.5rem 2rem;
-    background: linear-gradient(135deg, var(--bg-accent), var(--bg-secondary));
-    border-radius: 16px;
-    margin-bottom: 2rem;
-    border: 1px solid var(--border);
-}
-
-.hero-title {
-    font-size: 2.8rem;
-    font-weight: 900;
-    color: var(--orange);
-    letter-spacing: -1px;
-    margin-bottom: 0.5rem;
-}
-
-.hero-subtitle {
-    font-size: 1.1rem;
-    color: var(--text-secondary);
-    font-weight: 500;
+    background-color: var(--bg-white);
     margin-bottom: 1.5rem;
 }
 
-.hero-description {
-    font-size: 0.95rem;
-    color: var(--text-muted);
-    line-height: 1.6;
-    max-width: 600px;
-    margin: 0 auto;
+.image-preview {
+    border: 1px solid var(--border-grey);
+    border-radius: 0.75rem;
+    overflow: hidden;
+    margin-bottom: 1.5rem;
 }
 
-/* ── Price badge ── */
-.price-badge {
-    display: inline-block;
-    background: linear-gradient(135deg, var(--btn-bg), #D4581E);
-    color: white;
-    border-radius: 12px;
-    padding: 0.8rem 1.6rem;
-    font-size: 2rem;
-    font-weight: 900;
-    margin: 1rem 0;
-    box-shadow: var(--shadow-lg);
+.image-preview img {
+    width: 100%;
+    height: auto;
+    display: block;
 }
 
-/* ── Feature pill ── */
-.feature-pill {
-    display: inline-block;
-    background: var(--bg-accent);
-    border: 1.5px solid var(--border);
-    color: var(--orange);
-    border-radius: 20px;
-    padding: 0.4rem 1rem;
-    font-size: 0.85rem;
+.config-label {
     font-weight: 600;
-    margin: 0.3rem 0.3rem;
+    color: var(--text-dark) !important;
+    margin-bottom: 0.75rem;
+    font-size: 0.95rem;
 }
 
-/* ── Metric box ── */
 .metric-box {
-    background: var(--bg-accent);
-    border: 1.5px solid var(--border);
-    border-radius: 10px;
-    padding: 1rem 1.2rem;
-    text-align: center;
-    transition: all 0.2s ease;
-}
-
-.metric-box:hover {
-    border-color: var(--orange);
-    box-shadow: var(--shadow);
+    background-color: var(--bg-light);
+    border: 1px solid var(--border-grey);
+    padding: 1rem;
+    border-radius: 0.5rem;
+    margin-bottom: 1rem;
 }
 
 .metric-label {
-    font-size: 0.7rem;
-    color: var(--text-muted);
+    font-size: 0.85rem;
+    color: var(--text-light) !important;
+    font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 0.6px;
-    font-weight: 700;
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.25rem;
 }
 
 .metric-value {
-    font-size: 1.4rem;
-    font-weight: 900;
-    color: var(--text-primary);
-}
-
-/* ── Expander ── */
-[data-testid="stExpander"] {
-    border: 1.5px solid var(--border);
-    border-radius: 10px;
-    background: var(--bg-card);
-}
-
-/* ── Markdown text ── */
-.stMarkdown {
-    color: var(--text-primary);
-}
-
-/* ── Link color ── */
-a {
-    color: var(--orange-accent);
-    font-weight: 600;
-    text-decoration: none;
-}
-
-a:hover {
-    text-decoration: underline;
-}
-
-/* ── FOOTER STYLING ── */
-.footer-container {
-    background: var(--bg-secondary);
-    border-top: 1.5px solid var(--border);
-    padding: 2rem;
-    margin-top: 3rem;
-    color: var(--text-secondary);
-    font-size: 0.9rem;
-}
-
-.footer-content {
-    max-width: 1200px;
-    margin: 0 auto;
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 2rem;
-}
-
-.footer-section h4 {
-    color: var(--text-primary);
+    font-size: 1.5rem;
+    color: var(--text-dark) !important;
     font-weight: 700;
+}
+
+.price-box {
+    background-color: var(--bg-light);
+    border-left: 4px solid var(--primary);
+    padding: 1rem;
+    border-radius: 0.5rem;
     margin-bottom: 1rem;
-    font-size: 0.95rem;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
 }
 
-.footer-section ul {
-    list-style: none;
-    padding: 0;
+.result-card {
+    background-color: var(--bg-light);
+    border: 1px solid var(--border-grey);
+    border-radius: 0.75rem;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
 }
 
-.footer-section li {
+.result-card h3 {
+    margin-top: 0;
+    color: var(--text-dark) !important;
+}
+
+.saved-badge {
+    display: inline-block;
+    background-color: var(--primary);
+    color: white;
+    padding: 0.5rem 1rem;
+    border-radius: 0.5rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    margin-bottom: 1rem;
+}
+
+.progress-step {
+    display: flex;
+    align-items: center;
+    padding: 0.75rem;
+    margin-bottom: 0.5rem;
+    border-radius: 0.5rem;
+    background-color: var(--bg-light);
+    border-left: 4px solid var(--border-grey);
+    color: var(--text-dark) !important;
+}
+
+.progress-step.active {
+    border-left-color: var(--primary);
+    background-color: rgba(249, 115, 22, 0.05);
+}
+
+.progress-step.completed {
+    border-left-color: #10b981;
+}
+
+.history-card {
+    border: 1px solid var(--border-grey);
+    border-radius: 0.75rem;
+    overflow: hidden;
+    background-color: var(--bg-white);
+    transition: all 0.2s;
+}
+
+.history-card:hover {
+    border-color: var(--primary);
+    transform: translateY(-4px);
+    box-shadow: 0 4px 12px rgba(249, 115, 22, 0.1);
+}
+
+.history-card-image {
+    width: 100%;
+    height: 200px;
+    object-fit: cover;
+}
+
+.history-card-content {
+    padding: 1rem;
+}
+
+.history-card-title {
+    font-weight: 600;
+    color: var(--text-dark) !important;
     margin-bottom: 0.5rem;
 }
 
-.footer-section a {
-    color: var(--text-secondary);
-    transition: color 0.2s ease;
+.history-card-price {
+    color: var(--primary) !important;
+    font-weight: 600;
+    font-size: 1.1rem;
 }
 
-.footer-section a:hover {
-    color: var(--orange);
+.chart-container {
+    background-color: var(--bg-light);
+    border: 1px solid var(--border-grey);
+    border-radius: 0.75rem;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
 }
 
-.footer-divider {
-    border-top: 1px solid var(--border);
-    margin-top: 2rem;
-    padding-top: 1.5rem;
-    text-align: center;
-    color: var(--text-muted);
+[data-testid="stFileUploader"] button {
+    background-color: var(--primary) !important;
+    color: white !important;
+    border: none !important;
+    border-radius: 0.5rem !important;
+    padding: 0.75rem 2rem !important;
+    font-weight: 600 !important;
+    cursor: pointer !important;
 }
 
-/* ── Input label styling ── */
-.stTextInput > label,
-.stNumberInput > label,
-.stSlider > label {
-    font-weight: 700;
-    color: var(--text-primary);
-    font-size: 0.95rem;
+[data-testid="stFileUploader"] button:hover {
+    background-color: var(--primary-dark) !important;
 }
 
-/* ── Success/Info/Warning styling ── */
-.stSuccess {
-    background-color: rgba(76, 175, 80, 0.1);
-    border-left: 4px solid #4CAF50;
+[data-testid="stFileUploader"] {
+    color: var(--text-dark) !important;
 }
 
-.stInfo {
-    background-color: rgba(33, 150, 243, 0.1);
-    border-left: 4px solid #2196F3;
+.stTabs [role="tablist"] button {
+    font-weight: 600;
+    color: var(--text-light) !important;
 }
 
-.stWarning {
-    background-color: rgba(255, 152, 0, 0.1);
-    border-left: 4px solid #FF9800;
+.stTabs [role="tablist"] button[aria-selected="true"] {
+    color: var(--primary) !important;
+    border-bottom-color: var(--primary) !important;
 }
 
-.stError {
-    background-color: rgba(244, 67, 54, 0.1);
-    border-left: 4px solid #F44336;
+.stRadio [role="radiogroup"] {
+    color: var(--text-dark) !important;
+}
+
+.stRadio label {
+    color: var(--text-dark) !important;
+}
+
+.stNumberInput label {
+    color: var(--text-dark) !important;
+}
+
+.stSlider label {
+    color: var(--text-dark) !important;
+}
+
+.stExpanderHeader {
+    color: var(--text-dark) !important;
+}
+
+.stMarkdown {
+    color: var(--text-dark) !important;
+}
+
+.stInfo, .stWarning, .stError, .stSuccess {
+    color: var(--text-dark) !important;
+}
+
+input, textarea, select {
+    color: var(--text-dark) !important;
+    background-color: var(--bg-white) !important;
+    border: 1px solid var(--border-grey) !important;
+}
+
+input::placeholder {
+    color: var(--text-lighter) !important;
 }
 </style>
 """, unsafe_allow_html=True)
 
-st.markdown(theme_override, unsafe_allow_html=True)
+# ── SESSION STATE ────────────────────────────────────────────────────────────
+if "page" not in st.session_state:
+    st.session_state.page = "home"
+
+if "generation_prompts" not in st.session_state:
+    st.session_state.generation_prompts = None
+
+if "selected_image" not in st.session_state:
+    st.session_state.selected_image = None
+
+if "image_filename" not in st.session_state:
+    st.session_state.image_filename = None
+
+if "current_result" not in st.session_state:
+    st.session_state.current_result = None
 
 
-# ── Helper: competitor pricing chart ──────────────────────────────────────────
-def render_pricing_chart(competitors, suggested_price, is_dark=False):
-    platforms = [c.platform for c in competitors]
-    lows = [c.price_low for c in competitors]
-    highs = [c.price_high for c in competitors]
-    ranges = [h - l for l, h in zip(lows, highs)]
+def get_image_type(filename: str) -> str:
+    """Get image type from filename extension."""
+    ext = filename.lower().split(".")[-1]
+    return "jpeg" if ext in ["jpg", "jpeg"] else ext
 
-    fig, ax = plt.subplots(figsize=(8, len(platforms) * 0.9))
-    bg_color = "#1A1A1A" if is_dark else "#FAFAFA"
-    text_color = "#F5F5F5" if is_dark else "#111111"
-    fig.patch.set_facecolor(bg_color)
-    ax.set_facecolor(bg_color)
 
-    y_pos = np.arange(len(platforms))
-    bar_color = "#FF9A6B" if is_dark else "#FFD4C2"
-    bars = ax.barh(y_pos, ranges, left=lows, color=bar_color, edgecolor="#FF6B35", linewidth=2, height=0.6)
-
-    ax.axvline(x=suggested_price, color="#FF6B35", linewidth=3, linestyle="--", label=f"Your Price: ₹{suggested_price:,}")
-
-    ax.set_yticks(y_pos)
-    ax.set_yticklabels(platforms, fontsize=10, fontweight=600, color=text_color)
-    ax.set_xlabel("Price (₹)", fontsize=10, fontweight=700, color=text_color)
-    ax.tick_params(colors=text_color, labelsize=9)
-    for spine in ax.spines.values():
-        spine.set_edgecolor("#FF6B35")
-        spine.set_linewidth(1.5)
-
-    ax.legend(fontsize=9, loc="lower right", framealpha=0.95)
-    plt.tight_layout()
+def create_pricing_chart(listing):
+    """Create pricing comparison chart."""
+    fig = go.Figure(data=[
+        go.Bar(
+            x=["Min", "Suggested", "Max"],
+            y=[
+                listing.get("min_price", 0),
+                listing.get("suggested_price", 0),
+                listing.get("max_price", 0),
+            ],
+            marker_color=["#ef4444", "#f97316", "#10b981"],
+            text=[f"₹{v:,}" for v in [
+                listing.get("min_price", 0),
+                listing.get("suggested_price", 0),
+                listing.get("max_price", 0),
+            ]],
+            textposition="outside",
+        )
+    ])
+    fig.update_layout(
+        title="Price Strategy",
+        yaxis_title="Price (₹)",
+        showlegend=False,
+        height=400,
+        template="plotly_white",
+        paper_bgcolor="#ffffff",
+        font=dict(color="#1f2937"),
+    )
     return fig
 
 
-# ══════════════════════════════════════════════════════════════════════════════
-# ── TOP HEADER
-# ══════════════════════════════════════════════════════════════════════════════
+def create_competitor_chart(listing):
+    """Create competitor pricing chart."""
+    competitors = listing.get("competitors", [])
+    if not competitors:
+        return None
 
-# Header with branding, navigation and theme toggle
-st.markdown('<div class="header-container">', unsafe_allow_html=True)
-
-col_brand, col_nav_buttons, col_theme = st.columns([2, 2.5, 0.5])
-
-with col_brand:
-    st.markdown("""
-    <div class="header-brand">
-        <div class="header-logo">✦ Krea</div>
-        <div class="header-tagline">AI Product Listing Assistant</div>
-    </div>
-    """, unsafe_allow_html=True)
-
-with col_nav_buttons:
-    nav_col1, nav_col2, nav_col3 = st.columns(3)
-
-    with nav_col1:
-        if st.button("📸 Create", key="nav_create_btn", use_container_width=True):
-            st.session_state["page"] = "create"
-            st.rerun()
-
-    with nav_col2:
-        if st.button("🕒 History", key="nav_history_btn", use_container_width=True):
-            st.session_state["page"] = "history"
-            st.rerun()
-
-    with nav_col3:
-        if st.button("ℹ️ About", key="nav_about_btn", use_container_width=True):
-            st.session_state["page"] = "about"
-            st.rerun()
-
-with col_theme:
-    theme_col1, theme_col2 = st.columns(2)
-
-    with theme_col1:
-        if st.button("☀️", key="header_light", help="Light Mode", use_container_width=True):
-            st.session_state["theme"] = "light"
-            st.rerun()
-
-    with theme_col2:
-        if st.button("🌙", key="header_dark", help="Dark Mode", use_container_width=True):
-            st.session_state["theme"] = "dark"
-            st.rerun()
-
-st.markdown('</div>', unsafe_allow_html=True)
-
-# ══════════════════════════════════════════════════════════════════════════════
-# ── LEFT SIDEBAR: Input Form
-# ══════════════════════════════════════════════════════════════════════════════
-
-with st.sidebar:
-    st.markdown('<div class="sidebar-section-label">Product Setup</div>', unsafe_allow_html=True)
-
-    # Image upload (multiple files)
-    uploaded_files = st.file_uploader(
-        "📸 Upload Product Photos",
-        type=["jpg", "jpeg", "png", "webp"],
-        help="Upload one or more product photos",
-        label_visibility="collapsed",
-        accept_multiple_files=True,
+    fig = go.Figure()
+    fig.add_trace(go.Bar(
+        name="Low", x=[c.get("platform") for c in competitors],
+        y=[c.get("price_low", 0) for c in competitors], marker_color="#fca5a5",
+    ))
+    fig.add_trace(go.Bar(
+        name="High", x=[c.get("platform") for c in competitors],
+        y=[c.get("price_high", 0) for c in competitors], marker_color="#10b981",
+    ))
+    fig.update_layout(
+        title="Competitor Pricing",
+        yaxis_title="Price (₹)",
+        barmode="group",
+        height=400,
+        template="plotly_white",
+        paper_bgcolor="#ffffff",
+        font=dict(color="#1f2937"),
     )
+    return fig
 
-    # Display uploaded files
-    if uploaded_files:
-        st.markdown(f"**📁 {len(uploaded_files)} file(s) uploaded**")
 
-        # Create tabs to view each file
-        if len(uploaded_files) == 1:
-            st.image(uploaded_files[0], caption="Your Product", use_container_width=True, width=260)
-            selected_file_idx = 0
-        else:
-            # Let user select which file to process
-            file_names = [f.name for f in uploaded_files]
-            selected_name = st.selectbox(
-                "Select file to process:",
-                options=file_names,
-                label_visibility="collapsed",
-            )
-            selected_file_idx = file_names.index(selected_name)
-
-            # Show selected file preview
-            st.image(uploaded_files[selected_file_idx], caption=f"Selected: {selected_name}", use_container_width=True, width=260)
-
-        # Store selected file for processing
-        uploaded_file = uploaded_files[selected_file_idx]
-    else:
-        uploaded_file = None
-        selected_file_idx = 0
-
-    st.markdown('<div class="sidebar-divider"></div>', unsafe_allow_html=True)
-
-    # Form inputs
-    st.markdown("**⏱ How much time did you spend?**")
-    time_hours = st.radio(
-        "",
-        options=["< 1 hour", "1–2 hours", "2–4 hours", "4–8 hours", "8–16 hours", "16+ hours"],
-        key="time_hours",
-        label_visibility="collapsed",
-        horizontal=False,
-    )
-
-    st.markdown("**💪 Effort Level**")
-    effort_level = st.radio(
-        "",
-        options=["Easy", "Medium", "Hard"],
-        key="effort_level",
-        label_visibility="collapsed",
-        horizontal=False,
-    )
-
-    st.markdown("**💰 Material / Production Cost (₹)**")
-    material_cost = st.number_input(
-        "",
-        min_value=0,
-        max_value=100000,
-        value=200,
-        step=50,
-        label_visibility="collapsed",
-    )
-
-    st.markdown("**📈 Desired Profit Margin (%)**")
-    profit_margin = st.slider(
-        "",
-        min_value=10,
-        max_value=300,
-        value=60,
-        step=10,
-        label_visibility="collapsed",
-    )
-
-    st.markdown("**✍️ Writing Style for Captions**")
-    writing_style = st.radio(
-        "",
-        options=["Luxury", "Minimal", "Playful", "Professional", "Warm"],
-        key="writing_style",
-        label_visibility="collapsed",
-        horizontal=False,
-    )
-
-    st.markdown('<div class="sidebar-divider"></div>', unsafe_allow_html=True)
-
-    # Generate button
-    generate_clicked = st.button("✦ Generate Listing", use_container_width=True, type="primary")
-
-    if generate_clicked:
-        if not uploaded_file:
-            st.warning("📸 Please upload a product photo first")
-        elif not os.environ.get("GEMINI_API_KEY"):
-            st.error("🔑 API key not found. Check your .env file")
-        else:
-            image_bytes = uploaded_file.read()
-            ext = uploaded_file.name.split(".")[-1].lower()
-            image_type = "jpeg" if ext in ("jpg", "jpeg") else ext
-
-            analysis = None
-            listing = None
-            image_url = None
-
-            with st.spinner("🔍 Analyzing your product..."):
-                try:
-                    analysis = run_product_analysis(image_bytes, image_type)
-                except Exception as e:
-                    st.error(f"Analysis failed: {str(e)[:100]}")
-                    st.stop()
-
-            with st.spinner("💡 Building your listing..."):
-                try:
-                    listing = run_krea_listing(
-                        analysis,
-                        time_hours=time_hours,
-                        effort_level=effort_level,
-                        material_cost=material_cost,
-                        profit_margin=profit_margin,
-                        writing_style=writing_style,
-                    )
-                except Exception as e:
-                    st.error(f"Listing generation failed: {str(e)[:100]}")
-                    st.stop()
-
-            with st.spinner("🎨 Generating ad image..."):
-                try:
-                    image_url = generate_ad_image(listing)
-                except Exception as e:
-                    st.warning(f"Image generation skipped: {str(e)[:80]}")
-
-            st.session_state["current_result"] = {
-                "analysis": analysis,
-                "listing": listing,
-                "image_url": image_url,
-            }
-
-            st.session_state["krea_history"].append({
-                "product_type": analysis.product_type,
-                "analysis": analysis,
-                "listing": listing,
-                "image_url": image_url,
-            })
-
-            st.session_state["page"] = "create"
-            st.success("✅ Listing generated successfully!")
-            st.rerun()
-
-
-
-# ══════════════════════════════════════════════════════════════════════════════
-# ── MAIN CONTENT AREA (Right Side)
-# ══════════════════════════════════════════════════════════════════════════════
-
-st.markdown("---")
-
-# ── PAGES ────────────────────────────────────────────────────────────────────
-
-if st.session_state["page"] == "create":
-    # Hero section
-    st.markdown("""
-    <div class="hero-section">
-        <div class="hero-title">✦ Create Your Listing</div>
-        <div class="hero-subtitle">Turn Your Product Into a Ready-to-Sell Listing</div>
-        <div class="hero-description">
-            Fill out the form on the left and watch as AI analyzes your product,
-            suggests pricing, and generates professional descriptions in seconds.
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
-
-    if st.session_state["current_result"]:
-        result = st.session_state["current_result"]
-        analysis = result["analysis"]
-        listing = result["listing"]
-        image_url = result.get("image_url")
-
-        # Tabs
-        tab1, tab2, tab3, tab4 = st.tabs(["📊 Analysis", "💰 Pricing", "📝 Content", "🖼️ Ad Image"])
-
-        with tab1:
-            st.markdown('<div class="section-header">Product Intelligence</div>', unsafe_allow_html=True)
-            st.markdown('<div class="krea-card">', unsafe_allow_html=True)
-
-            col_a, col_b = st.columns(2)
-            with col_a:
-                st.markdown(f"**Product Type:** {analysis.product_type}")
-                st.markdown(f"**Material:** {analysis.material}")
-                st.markdown(f"**Visual Style:** {analysis.style}")
-
-            with col_b:
-                st.markdown("**👥 Target Audience**")
-                st.info(analysis.target_audience)
-
-            st.markdown("**✨ Key Features**")
-            features_html = " ".join([f'<span class="feature-pill">{f}</span>' for f in analysis.key_features])
-            st.markdown(features_html, unsafe_allow_html=True)
-            st.markdown('</div>', unsafe_allow_html=True)
-
-        with tab2:
-            st.markdown('<div class="section-header">Pricing Recommendation</div>', unsafe_allow_html=True)
-            st.markdown('<div class="krea-card">', unsafe_allow_html=True)
-
-            st.markdown(f'<div class="price-badge">₹{listing.suggested_price:,}</div>', unsafe_allow_html=True)
-
-            col_m1, col_m2, col_m3 = st.columns(3)
-            with col_m1:
-                st.markdown(f"""
-                <div class="metric-box">
-                    <div class="metric-label">Minimum</div>
-                    <div class="metric-value">₹{listing.min_price:,}</div>
-                </div>
-                """, unsafe_allow_html=True)
-
-            with col_m2:
-                st.markdown(f"""
-                <div class="metric-box">
-                    <div class="metric-label">Recommended</div>
-                    <div class="metric-value" style="color:#FF6B35;">₹{listing.suggested_price:,}</div>
-                </div>
-                """, unsafe_allow_html=True)
-
-            with col_m3:
-                st.markdown(f"""
-                <div class="metric-box">
-                    <div class="metric-label">Maximum</div>
-                    <div class="metric-value">₹{listing.max_price:,}</div>
-                </div>
-                """, unsafe_allow_html=True)
-
-            st.markdown("**📊 Competitor Price Comparison**")
-            if listing.competitors:
-                fig = render_pricing_chart(listing.competitors, listing.suggested_price, is_dark)
-                st.pyplot(fig, use_container_width=True)
-                plt.close(fig)
-
-                with st.expander("📌 View Competitor References"):
-                    for c in listing.competitors:
-                        st.markdown(f"• **{c.platform}** — ₹{c.price_low:,} to ₹{c.price_high:,}")
-
-            with st.expander("🤔 Why This Price? (Pricing Reasoning)"):
-                st.write(listing.pricing_reasoning)
-
-            st.markdown("**🎯 Market Opportunity**")
-            st.success(listing.market_gap)
-            st.markdown('</div>', unsafe_allow_html=True)
-
-        with tab3:
-            st.markdown('<div class="section-header">📄 Product Description</div>', unsafe_allow_html=True)
-            st.markdown('<div class="krea-card">', unsafe_allow_html=True)
-            st.markdown("*Copy and paste on Etsy, Meesho, or any listing platform:*")
-            st.code(listing.product_description, language="markdown")
-            st.markdown('</div>', unsafe_allow_html=True)
-
-            st.markdown('<div class="section-header">📱 Instagram Caption</div>', unsafe_allow_html=True)
-            st.markdown('<div class="krea-card">', unsafe_allow_html=True)
-            st.code(listing.instagram_caption, language="markdown")
-
-            hashtag_text = " ".join([f"#{h}" for h in listing.hashtags])
-            st.markdown("**Hashtags (Ready to Copy):**")
-            st.code(hashtag_text, language="text")
-            st.markdown('</div>', unsafe_allow_html=True)
-
-        with tab4:
-            if image_url:
-                st.markdown('<div class="section-header">🎨 AI-Generated Ad Image</div>', unsafe_allow_html=True)
-                st.markdown('<div class="krea-card">', unsafe_allow_html=True)
-                st.image(image_url, use_container_width=True)
-                st.caption(f"*Generated using: {listing.image_prompt[:100]}...*")
-                st.markdown('</div>', unsafe_allow_html=True)
-            else:
-                st.info("💡 Image generation was skipped. All other outputs are ready to use!")
-
-    else:
-        st.info("👈 Fill out the form on the left and click 'Generate Listing' to see your results here!")
-
-
-elif st.session_state["page"] == "history":
-    st.markdown("""
-    <div class="hero-section">
-        <div class="hero-title">📜 Listing History</div>
-        <div class="hero-subtitle">Your Past Generations</div>
-    </div>
-    """, unsafe_allow_html=True)
-
-    history = st.session_state.get("krea_history", [])
-
-    if not history:
-        st.info("📝 No listings created yet. Start by creating one!")
-    else:
-        for i, entry in enumerate(reversed(history), 1):
-            a = entry["analysis"]
-            l = entry["listing"]
-            url = entry.get("image_url")
-            idx = len(history) - i + 1
-
-            st.markdown(f'<div class="krea-card">', unsafe_allow_html=True)
-            st.markdown(f"### #{idx} — {a.product_type}")
-
-            col_h1, col_h2 = st.columns([1, 2])
-            with col_h1:
-                if url:
-                    st.image(url, use_container_width=True, width=160)
-                else:
-                    st.info("No image")
-
-            with col_h2:
-                st.markdown(f"**Suggested Price:** ₹{l.suggested_price:,}")
-                st.markdown(f"**Target Audience:** {a.target_audience}")
-                st.markdown(f"**Style:** {a.style}")
-                st.markdown(f"**Description:** {l.product_description[:130]}...")
-
-            st.markdown('</div>', unsafe_allow_html=True)
-
-
-elif st.session_state["page"] == "about":
-    st.markdown("""
-    <div class="hero-section">
-        <div class="hero-title">ℹ️ How Krea Works</div>
-        <div class="hero-subtitle">Your AI Product Listing Assistant</div>
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.markdown('<div class="krea-card">', unsafe_allow_html=True)
-    st.markdown("""
-## About Krea
-
-Krea is an intelligent product listing assistant that uses AI to help small business owners and artisans turn their handmade products into professional, ready-to-sell listings in minutes.
-
-### 🎯 What Krea Does
-
-✓ **Analyzes Your Product** — Computer vision technology understands what you're selling
-✓ **Suggests Pricing** — AI-powered pricing based on materials, effort, and market research
-✓ **Identifies Opportunities** — Finds market gaps where your product can shine
-✓ **Generates Descriptions** — Creates compelling product descriptions for any platform
-✓ **Creates Captions** — Instagram-ready captions with relevant hashtags
-✓ **Generates Images** — AI-created advertisement-style product photos
-
-### 📋 How to Use
-
-1. **Upload** a clear photo of your product
-2. **Enter** basic info (time, effort, cost, profit margin, writing style)
-3. **Generate** and watch the magic happen
-4. **Copy & Use** descriptions, captions, and images across any platform
-
-### 💡 Tips for Best Results
-
-- ✓ Use well-lit, clear product photos
-- ✓ Be honest about time and materials spent
-- ✓ Choose a writing style that matches your brand
-- ✓ The suggested price is a starting point — adjust based on your market
-
-### 🌍 Supported Platforms
-
-Use Krea-generated content on: Etsy, Meesho, Shopify, Instagram, Facebook, Flipkart, and more!
-
-### ❓ Have Questions?
-
-All results are AI-generated suggestions. Always review and adjust pricing based on your local market and competition.
-
----
-
-**Built with ❤️ using AI** | **Made for small business owners by makers**
-    """)
-    st.markdown('</div>', unsafe_allow_html=True)
-
-# ══════════════════════════════════════════════════════════════════════════════
-# ── FOOTER
-# ══════════════════════════════════════════════════════════════════════════════
-
-st.markdown("---")
-
+# ── HEADER ───────────────────────────────────────────────────────────────────
 st.markdown("""
-<div class="footer-container">
-    <div class="footer-content">
-        <div class="footer-section">
-            <h4>✦ Krea</h4>
-            <p>AI-powered product listing assistant for small businesses and makers.</p>
-        </div>
-
-        <div class="footer-section">
-            <h4>Features</h4>
-            <ul>
-                <li><a href="#">Product Analysis</a></li>
-                <li><a href="#">Smart Pricing</a></li>
-                <li><a href="#">Description Generator</a></li>
-                <li><a href="#">Image Generation</a></li>
-            </ul>
-        </div>
-
-        <div class="footer-section">
-            <h4>Resources</h4>
-            <ul>
-                <li><a href="#">Documentation</a></li>
-                <li><a href="#">Blog</a></li>
-                <li><a href="#">Support</a></li>
-                <li><a href="#">Contact</a></li>
-            </ul>
-        </div>
-    </div>
-
-    <div class="footer-divider">
-        <p>&copy; 2026 Krea. All rights reserved. | Made for makers, by makers.</p>
+<div class="header-container" style="display: flex; justify-content: space-between; align-items: center;">
+    <div>
+        <div style="font-size: 1.5rem; font-weight: 700; color: var(--primary);">✦ Krea</div>
+        <div style="font-size: 0.9rem; color: var(--text-light);">AI-Powered Product Listing Assistant for Indian Small Businesses</div>
     </div>
 </div>
 """, unsafe_allow_html=True)
+
+st.markdown("""
+<style>
+[data-testid="stButton"] button {
+    font-size: 0.85rem !important;
+    padding: 0.35rem 0.75rem !important;
+    white-space: nowrap !important;
+}
+</style>
+""", unsafe_allow_html=True)
+
+col_nav, col_empty = st.columns([2.2, 0.8])
+
+with col_nav:
+    col_home, col_input, col_history = st.columns(3, gap="small")
+    with col_home:
+        if st.button("Home", use_container_width=True, key="btn_home"):
+            st.session_state.page = "home"
+            st.rerun()
+    with col_input:
+        if st.button("Create Listing", use_container_width=True, key="btn_input"):
+            st.session_state.page = "creation_input"
+            st.rerun()
+    with col_history:
+        if st.button("History", use_container_width=True, key="btn_history"):
+            st.session_state.page = "history"
+            st.rerun()
+
+# ── HOME PAGE ───────────────────────────────────────────────────────────────────
+if st.session_state.page == "home":
+    st.markdown("""
+    <style>
+    .home-hero {
+        text-align: center;
+        padding: 2rem 2rem 1rem 2rem;
+    }
+
+    .cta-container {
+        position: fixed;
+        bottom: 2rem;
+        right: 2rem;
+        z-index: 100;
+    }
+    </style>
+    """, unsafe_allow_html=True)
+
+    st.markdown("""
+    <style>
+    .hero-banner {
+        background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+        padding: 1.5rem 2rem;
+        border-radius: 0.75rem;
+        position: relative;
+        overflow: hidden;
+        margin-bottom: 1.5rem;
+    }
+
+    .hero-banner::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        right: 0;
+        width: 50%;
+        height: 100%;
+        background-image: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><defs><pattern id="dots" x="0" y="0" width="40" height="40" patternUnits="userSpaceOnUse"><circle cx="20" cy="20" r="2" fill="rgba(255,255,255,0.1)"/></pattern></defs><rect width="400" height="300" fill="url(%23dots)"/></svg>');
+        opacity: 0.5;
+    }
+
+    .hero-content {
+        position: relative;
+        z-index: 1;
+        max-width: 700px;
+    }
+    </style>
+
+    <div class="hero-banner">
+        <div class="hero-content">
+            <p style="font-size: 1rem; color: #ffffff; line-height: 1.5; font-weight: 500; margin: 0;">
+                Transform your product photos into professional, market-ready listings in minutes. Get AI-powered pricing strategies, compelling descriptions, Instagram captions, and stunning advertisement images.
+            </p>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    col1, col2 = st.columns(2, gap="small")
+
+    with col1:
+        st.markdown("""
+        **How It Works**
+
+        1. 📸 Upload product photo
+        2. ⚙️ Set business details
+        3. ✨ AI generates listing
+        4. 💾 Save to history
+        """)
+
+    with col2:
+        st.markdown("""
+        **What You Get**
+
+        ✓ Smart pricing strategy
+        ✓ Professional descriptions
+        ✓ Instagram captions
+        ✓ AI ad images
+        ✓ Market analysis
+        """)
+
+    col_empty, col_cta = st.columns([2, 1])
+
+    with col_cta:
+        if st.button("✦ Start Creating", use_container_width=True):
+            st.session_state.page = "create"
+            st.rerun()
+
+
+# ── CREATE PAGE ──────────────────────────────────────────────────────────────
+elif st.session_state.page == "creation_input":
+    st.markdown("""
+    <style>
+    .compact-input {
+        margin-bottom: 0.5rem;
+    }
+    </style>
+    """, unsafe_allow_html=True)
+
+    if st.session_state.current_result:
+        # Results View
+        tab1, tab2, tab3 = st.tabs(["📊 Analysis", "💰 Pricing", "🎨 Listing"])
+
+        result = st.session_state.current_result
+        analysis = result["analysis"]
+        listing = result["listing"]
+
+        with tab1:
+            st.markdown("### Product Analysis")
+            col1, col2 = st.columns(2)
+
+            with col1:
+                st.markdown("#### Overview")
+                st.markdown(f"**Type:** {analysis.get('product_type')}")
+                st.markdown(f"**Material:** {analysis.get('material')}")
+                st.markdown(f"**Style:** {analysis.get('style')}")
+                st.markdown(f"**Audience:** {analysis.get('target_audience')}")
+
+            with col2:
+                st.markdown("#### Features")
+                for feature in analysis.get("key_features", []):
+                    st.markdown(f"✓ {feature}")
+
+        with tab2:
+            st.markdown("### Pricing & Strategy")
+
+            col1, col2, col3 = st.columns(3)
+            with col1:
+                st.markdown(f'<div class="metric-box"><div class="metric-label">Min Price</div><div class="metric-value">₹{listing.get("min_price"):,}</div></div>', unsafe_allow_html=True)
+            with col2:
+                st.markdown(f'<div class="metric-box"><div class="metric-label">Suggested</div><div class="metric-value">₹{listing.get("suggested_price"):,}</div></div>', unsafe_allow_html=True)
+            with col3:
+                st.markdown(f'<div class="metric-box"><div class="metric-label">Max Price</div><div class="metric-value">₹{listing.get("max_price"):,}</div></div>', unsafe_allow_html=True)
+
+            st.plotly_chart(create_pricing_chart(listing), use_container_width=True)
+
+            st.markdown("#### Why This Price?")
+            st.markdown(listing.get("pricing_reasoning", ""))
+
+            st.markdown("#### Market Opportunity")
+            st.markdown(listing.get("market_gap", ""))
+
+            if listing.get("competitors"):
+                chart = create_competitor_chart(listing)
+                if chart:
+                    st.plotly_chart(chart, use_container_width=True)
+
+        with tab3:
+            st.markdown("### Your Listing Content")
+            st.markdown('<div class="saved-badge">✅ Saved to History</div>', unsafe_allow_html=True)
+
+            listing_col1, listing_col2 = st.columns(2)
+
+            with listing_col1:
+                st.markdown("#### Description")
+                st.markdown(listing.get("product_description", ""))
+
+                st.markdown("#### Instagram Caption")
+                st.markdown(f"> {listing.get('instagram_caption', '')}")
+
+                st.markdown("#### Hashtags")
+                hashtags = listing.get("hashtags", [])
+                if isinstance(hashtags, str):
+                    hashtags = [h.strip() for h in hashtags.split(",")]
+                st.markdown(" ".join([f"#{h}" for h in hashtags]))
+
+            with listing_col2:
+                st.markdown("#### Advertisement Images (4 Views)")
+                if result.get("image_urls"):
+                    try:
+                        # Display 4 images in a 2x2 grid
+                        img_cols = st.columns(2, gap="small")
+                        image_urls = result["image_urls"]
+                        for i, url in enumerate(image_urls):
+                            col_idx = i % 2
+                            with img_cols[col_idx]:
+                                st.image(url, width=300, caption=f"View {i+1}")
+                    except Exception as e:
+                        st.info(f"Images generating... ({e})")
+                else:
+                    st.info("Images generating...")
+
+        st.markdown("---")
+        if st.button("✦ Create New Listing", use_container_width=True):
+            st.session_state.current_result = None
+            st.session_state.selected_image = None
+            st.session_state.image_filename = None
+            st.rerun()
+
+    else:
+        # Input View - Compact
+        col1, col2 = st.columns([0.8, 1.2], gap="small")
+
+        with col1:
+            st.markdown("**Upload**")
+            uploaded_file = st.file_uploader("", type=["jpg", "jpeg", "png", "webp"], accept_multiple_files=False, label_visibility="collapsed")
+
+            if uploaded_file:
+                st.session_state.selected_image = uploaded_file.getvalue()
+                st.session_state.image_filename = uploaded_file.name
+                st.image(st.session_state.selected_image, width=600)
+                st.caption(f"✓ {uploaded_file.name}")
+
+        with col2:
+            st.markdown("**Configure**")
+
+            st.markdown("_Time (hrs)_")
+            time_hours = st.radio("", ["0.5", "1", "2", "4", "8", "16+"], horizontal=True, label_visibility="collapsed")
+
+            st.markdown("_Effort_")
+            effort_level = st.radio("", ["Minimal", "Low", "Medium", "High", "Very High"], horizontal=True, label_visibility="collapsed")
+
+            st.markdown("_Cost (₹)_")
+            material_cost = st.number_input("", min_value=0, max_value=100000, step=50, label_visibility="collapsed")
+
+            st.markdown("_Margin (%)_")
+            profit_margin = st.slider("", min_value=0, max_value=300, value=50, step=10, label_visibility="collapsed")
+
+            st.markdown("_Style_")
+            writing_style = st.radio("", ["Luxury", "Minimal", "Playful", "Professional", "Warm"], horizontal=True, label_visibility="collapsed")
+
+        if st.button("✦ Generate Listing", use_container_width=True, disabled=st.session_state.selected_image is None):
+            progress_container = st.container()
+            status_container = st.container()
+            result_container = st.container()
+
+            start_time = time.time()
+
+            try:
+                # Step 1: Analyze Product Image
+                with progress_container:
+                    st.markdown("### Generation Progress")
+                    progress1 = st.progress(0)
+                    status1 = st.empty()
+
+                status1.markdown("**Step 1: 📸 Analyzing Product Image...**")
+                progress1.progress(25)
+
+                image_type = get_image_type(st.session_state.image_filename)
+                analysis = run_product_analysis(st.session_state.selected_image, image_type)
+                analysis_dict = analysis.model_dump()
+
+                status1.markdown("**Step 1: ✓ Product Analysis Complete**")
+                progress1.progress(25)
+
+                # Step 2: Generate Listing Content
+                with progress_container:
+                    status2 = st.empty()
+
+                status2.markdown("**Step 2: 📝 Building Listing Content...**")
+                progress1.progress(50)
+
+                listing = run_krea_listing(
+                    analysis,
+                    time_hours,
+                    effort_level,
+                    material_cost,
+                    profit_margin,
+                    writing_style
+                )
+                listing_dict = listing.model_dump()
+
+                status2.markdown("**Step 2: ✓ Listing Content Ready**")
+                progress1.progress(50)
+
+                # Step 3: Generate Advertisement Image
+                with progress_container:
+                    status3 = st.empty()
+
+                status3.markdown("**Step 3: 🎨 Generating Advertisement Images (4 views)...**")
+                progress1.progress(75)
+
+                image_urls = generate_ad_images(listing)
+
+                status3.markdown("**Step 3: ✓ Images Generated**")
+                progress1.progress(75)
+
+                # Step 4: Save to Database
+                with progress_container:
+                    status4 = st.empty()
+
+                status4.markdown("**Step 4: 💾 Saving to History...**")
+                progress1.progress(90)
+
+                save_listing(
+                    analysis_dict,
+                    listing_dict,
+                    st.session_state.selected_image,
+                    generated_image_urls=image_urls
+                )
+
+                status4.markdown("**Step 4: ✓ Saved Successfully**")
+                progress1.progress(100)
+
+                # Calculate execution time
+                end_time = time.time()
+                execution_time = end_time - start_time
+
+                # Store result in session
+                st.session_state.current_result = {
+                    "analysis": analysis_dict,
+                    "listing": listing_dict,
+                    "image_urls": image_urls,
+                    "execution_time": execution_time
+                }
+
+                # Show success with execution time
+                with result_container:
+                    st.success(f"✅ Listing generated successfully in {execution_time:.1f}s")
+
+                # Clear progress containers and navigate to output
+                time.sleep(1)
+                progress_container.empty()
+                status_container.empty()
+                result_container.empty()
+                st.session_state.page = "creation_output"
+                st.rerun()
+
+            except Exception as e:
+                # Calculate execution time
+                end_time = time.time()
+                execution_time = end_time - start_time
+                error_message = str(e)
+
+                # Save failure to database for history
+                try:
+                    failed_result = {
+                        "product_type": "Error",
+                        "material": "N/A",
+                        "style": writing_style,
+                        "target_audience": "N/A",
+                        "key_features": ["Generation failed"],
+                        "suggested_price": 0,
+                        "min_price": 0,
+                        "max_price": 0,
+                        "pricing_reasoning": f"Generation failed: {error_message}",
+                        "market_gap": "N/A",
+                        "product_description": f"❌ Failed after {execution_time:.1f}s\n\nError: {error_message}",
+                        "instagram_caption": "Error - generation failed",
+                        "hashtags": ["error", "failed"],
+                        "image_prompt": "Error"
+                    }
+
+                    save_listing(
+                        {
+                            "product_type": "Error",
+                            "material": "N/A",
+                            "style": writing_style,
+                            "target_audience": "N/A",
+                            "key_features": []
+                        },
+                        failed_result,
+                        st.session_state.selected_image,
+                        generated_image_url=None
+                    )
+                except:
+                    pass
+
+                # Show error with execution time and reason
+                progress_container.empty()
+                status_container.empty()
+
+                with result_container:
+                    st.error(f"❌ Generation failed after {execution_time:.1f}s")
+                    st.error(f"**Reason:** {error_message}")
+
+
+# ── HISTORY PAGE ─────────────────────────────────────────────────────────────
+elif st.session_state.page == "history":
+    st.markdown("## Listing History")
+
+    listings = get_all_listings()
+
+    if not listings:
+        st.info("No listings yet. Go to Create to generate your first listing!")
+    else:
+        st.markdown(f"**Total: {len(listings)} listings**")
+
+        # Create table data
+        table_data = []
+        for idx, listing in enumerate(listings):
+            created_at = listing.get('created_at', 'N/A')
+            date_str = created_at[:10] if created_at != 'N/A' else 'N/A'
+            time_str = created_at[11:16] if len(created_at) > 11 else ''
+
+            table_data.append({
+                "Date": date_str,
+                "Time": time_str,
+                "Product": listing.get('product_type', 'N/A'),
+                "Price": f"₹{listing.get('suggested_price', 0):,.0f}" if listing.get('suggested_price') else 'N/A',
+                "Material": listing.get('material', 'N/A'),
+                "Style": listing.get('style', 'N/A'),
+                "Audience": listing.get('target_audience', 'N/A'),
+                "Description": listing.get('product_description', '')[:50] + '...' if listing.get('product_description') else 'N/A'
+            })
+
+        # Display as table
+        import pandas as pd
+        df = pd.DataFrame(table_data)
+        st.dataframe(df, use_container_width=True, hide_index=True)
+
+        # Show detailed view in expandable sections below table
+        st.markdown("---")
+        st.markdown("### Detailed View")
+
+        for listing in listings:
+            images = listing.get("images", [])
+            uploaded_img = next((img for img in images if img["image_type"] == "uploaded"), None)
+            generated_img = next((img for img in images if img["image_type"] == "generated"), None)
+
+            with st.expander(f"📦 {listing.get('product_type')} — ₹{listing.get('suggested_price', 'N/A'):,}"):
+                # User Inputs & Generated Output in columns
+                col1, col2 = st.columns(2, gap="small")
+
+                with col1:
+                    st.markdown("**User Input**")
+                    st.caption(f"📸 Uploaded image")
+                    if uploaded_img:
+                        try:
+                            img_bytes = image_b64_to_bytes(uploaded_img["image_data_b64"])
+                            st.image(img_bytes, width=600, caption="Uploaded Product")
+                        except:
+                            pass
+
+                with col2:
+                    st.markdown("**Generated Output**")
+                    if generated_img:
+                        try:
+                            img_bytes = image_b64_to_bytes(generated_img["image_data_b64"])
+                            st.image(img_bytes, width=600, caption="Ad Image")
+                        except:
+                            pass
+
+                st.markdown("---")
+
+                col_user, col_output = st.columns(2, gap="small")
+
+                with col_user:
+                    st.markdown("**User Selections**")
+                    st.text(f"• Type: {listing.get('product_type')}")
+                    st.text(f"• Material: {listing.get('material')}")
+                    st.text(f"• Style: {listing.get('style')}")
+                    st.text(f"• Audience: {listing.get('target_audience')}")
+
+                with col_output:
+                    st.markdown("**Generated Output**")
+                    st.text(f"Min: ₹{listing.get('min_price'):,}")
+                    st.text(f"Suggested: ₹{listing.get('suggested_price'):,}")
+                    st.text(f"Max: ₹{listing.get('max_price'):,}")
+                    st.text(f"Desc: {listing.get('product_description', '')[:40]}...")
+
+                st.markdown("---")
+                st.markdown(f"**Created:** {listing.get('created_at', 'N/A')}")
+

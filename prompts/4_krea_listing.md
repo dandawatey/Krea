@@ -38,10 +38,60 @@ Your job is to produce a complete, ready-to-use product listing package. All pri
 - Provide 10–15 relevant hashtags without the # symbol.
 - Mix: broad (handmade, smallbusiness), niche (soycandlesofinstagram), and Indian market tags (madeinindia, indianartisan).
 
-## Image Generation Prompt
-- Write a detailed DALL-E 3 prompt to generate a professional advertisement-style product photo.
-- The image should look clean, aesthetic, and ready for a product listing or Instagram post.
-- Specify background, lighting, props, and mood. Do not include any text or logos in the image.
-- Example format: "A [product] photographed on a [surface] with [lighting], surrounded by [props], [mood] atmosphere, product photography style, 4K"
+## Image Generation Prompts
+- Generate 4 different detailed DALL-E 3 prompts to showcase the product from multiple perspectives:
+
+### View 1: Zoomed/Close-up Detail Shot
+- Macro or close-up view showing intricate details, textures, and craftsmanship
+- Professional product photography with soft, directional lighting
+- Minimalist background to emphasize fine details
+
+### View 2: Lifestyle/In-Use Shot
+- Product being used, worn, or displayed by a person (if applicable)
+- Natural, aspirational setting that shows the product in context
+- Shows how the target audience would use/wear the product
+
+### View 3: Full Product Shot with Multiple Angles
+- Complete 360-degree view or multiple angles of the product in one image
+- Clean, professional background (white, gradient, or neutral studio setting)
+- Clear visibility of all sides and features
+
+### View 4: Product with Description/Context
+- Flatlay or styled product photography with complementary items
+- Include subtle context props that enhance the story
+- Professional studio lighting and aesthetic background
+
+All images must be:
+- Clean, professional, and advertisement-ready
+- Product photography style in 4K
+- No text overlays or logos
+- Suitable for Instagram, e-commerce listings, and marketing materials
 
 All prices must use ₹ and be whole numbers. Be specific, practical, and business-smart.
+
+## Output Format
+You MUST return ONLY valid JSON with these EXACT field names and no nesting:
+```json
+{
+  "suggested_price": <integer>,
+  "min_price": <integer>,
+  "max_price": <integer>,
+  "pricing_reasoning": "<2-3 sentence explanation>",
+  "market_gap": "<actionable positioning opportunity>",
+  "competitors": [
+    {"platform": "<name>", "price_low": <integer>, "price_high": <integer>, "reference": "<url or hint>"},
+    ...repeat 3-4 times...
+  ],
+  "product_description": "<3-4 sentences>",
+  "instagram_caption": "<punchy caption with CTA>",
+  "hashtags": ["<tag1>", "<tag2>", ... 10-15 tags],
+  "image_prompts": [
+    "<detailed DALL-E 3 prompt for View 1: Zoomed/Close-up Detail Shot>",
+    "<detailed DALL-E 3 prompt for View 2: Lifestyle/In-Use Shot>",
+    "<detailed DALL-E 3 prompt for View 3: Full Product with Multiple Angles>",
+    "<detailed DALL-E 3 prompt for View 4: Product with Description/Context>"
+  ]
+}
+```
+
+Do NOT wrap in markdown code blocks. Return ONLY the JSON object.

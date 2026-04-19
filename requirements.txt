@@ -2,3 +2,7 @@ streamlit
 openai
 python-dotenv
 matplotlib
+plotly
+google-generativeai
+anthropic
+pandas

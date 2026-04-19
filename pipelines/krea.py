@@ -77,12 +77,16 @@ Preferred writing style: {writing_style}
     return call_structured_json(full_prompt, KreaListing)
 
 
-def generate_ad_image(listing: KreaListing) -> str:
-    """Step 3: Generate an advertisement-style product image using DALL-E 3.
+def generate_ad_images(listing: KreaListing) -> list[str]:
+    """Step 3: Generate 4 advertisement-style product images using DALL-E 3.
 
-    Returns the URL of the generated image.
+    Returns a list of 4 image URLs (one for each view).
     """
-    return generate_product_image(listing.image_prompt)
+    image_urls = []
+    for prompt in listing.image_prompts:
+        url = generate_product_image(prompt)
+        image_urls.append(url)
+    return image_urls
 
 
 def run_krea(
@@ -93,8 +97,8 @@ def run_krea(
     material_cost: int,
     profit_margin: int,
     writing_style: str,
-) -> tuple[ProductAnalysis, KreaListing, str]:
-    """Full Krea pipeline. Returns (analysis, listing, image_url).
+) -> tuple[ProductAnalysis, KreaListing, list[str]]:
+    """Full Krea pipeline. Returns (analysis, listing, image_urls).
 
     Call each step separately in app.py so you can show progress spinners
     between steps. This function is provided as a convenience if you need
@@ -102,5 +106,5 @@ def run_krea(
     """
     analysis = run_product_analysis(image_bytes, image_type)
     listing = run_krea_listing(analysis, time_hours, effort_level, material_cost, profit_margin, writing_style)
-    image_url = generate_ad_image(listing)
-    return analysis, listing, image_url
+    image_urls = generate_ad_images(listing)
+    return analysis, listing, image_urls

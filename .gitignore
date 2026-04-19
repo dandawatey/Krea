@@ -17,3 +17,7 @@ ENV/
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+# Database files
+krea_listings.db
+*.db

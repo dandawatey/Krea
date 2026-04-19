@@ -46,4 +46,4 @@ class KreaListing(BaseModel):
     product_description: str = Field(description="A compelling 3–4 sentence product description for a listing page")
     instagram_caption: str = Field(description="An engaging Instagram caption in the requested writing style")
     hashtags: list[str] = Field(description="10–15 relevant hashtags without the # symbol")
-    image_prompt: str = Field(description="A detailed DALL-E 3 prompt to generate a professional advertisement-style product photo")
+    image_prompts: list[str] = Field(description="4 detailed DALL-E 3 prompts for different product views: 1) zoomed/close-up detail, 2) lifestyle/in-use shot, 3) full product with multiple angles, 4) product with context/description")
